@@ -11,6 +11,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /*
+ * 60 s, le plafond du plan gratuit de Vercel. Le premier
+ * passage après le correctif des totaux recalcule d'un coup les
+ * journées dont l'ancien cache est jeté ; ensuite tout revient
+ * du cache et la réponse est quasi immédiate.
+ */
+export const maxDuration = 60;
+
+/*
  * Historique, à trois échelles.
  *
  *   /api/solar/history?scope=day&date=2026-08-23
@@ -88,7 +96,7 @@ export async function GET(request: Request) {
       asked && DAY_PATTERN.test(asked) ? asked : today;
 
     const points = await loadDay(date);
-    const totals = await ensureDayTotals(date);
+    const totals = await ensureDayTotals(date, points);
 
     return Response.json({
       configured: true,

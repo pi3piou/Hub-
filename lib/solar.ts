@@ -33,6 +33,8 @@
  * =============================================================
  */
 
+import { BACKFILL } from '@/lib/solarBackfill';
+
 const TZ = 'Europe/Paris';
 
 /* Un point toutes les 5 minutes : 288 cases par journée. */
@@ -547,45 +549,109 @@ async function meterStart(date: string) {
   }
 }
 
+type TotalsSeries = Array<{
+  energyToday: number | null;
+  production: number | null;
+  consumption: number | null;
+  grid: number | null;
+}>;
+
+/*
+ * Production du jour lue sur le compteur E_Day de l'onduleur.
+ *
+ * L'ancienne version gardait la DERNIÈRE valeur de la journée.
+ * C'était le bogue des jours passés à 0 kWh : une fois le
+ * soleil couché, l'onduleur s'endort et le Datamanager publie
+ * E_Day = 0 jusqu'au lendemain. Le dernier relevé d'une
+ * journée close (23h55) vaut donc 0, et ce zéro partait en
+ * cache pour toujours. Seul le jour en cours paraissait juste,
+ * parce qu'on le lisait avant le coucher du soleil.
+ *
+ * Le maximum brut de la journée ne convient pas non plus :
+ * selon le firmware, le compteur peut aussi porter le total de
+ * la VEILLE entre minuit et le réveil de l'onduleur.
+ *
+ * D'où la règle retenue :
+ *   1. on ignore tout ce qui précède le premier relevé où les
+ *      panneaux produisent (onduleur réveillé, compteur remis
+ *      à zéro) ;
+ *   2. si les toutes premières valeurs redescendent (le
+ *      compteur n'était pas encore remis à zéro sur cette
+ *      tranche de 5 min), on les écarte aussi ;
+ *   3. on prend le MAXIMUM de ce qui reste : le compteur ne
+ *      fait que monter pendant la journée, et les zéros de la
+ *      nuit ne peuvent plus l'emporter.
+ *
+ * Renvoie null s'il n'y a aucun compteur exploitable (on
+ * retombe alors sur l'intégration de la courbe), et 0 pour une
+ * journée où les panneaux n'ont rien produit du tout.
+ */
+
+function productionFromCounter(
+  series: TotalsSeries
+): number | null {
+  const hasCounter = series.some(
+    (point) => point.energyToday !== null
+  );
+
+  if (!hasCounter) return null;
+
+  const firstAwake = series.findIndex(
+    (point) =>
+      point.production !== null && point.production > 0
+  );
+
+  /* Pas un watt de la journée : rien à compter. */
+  if (firstAwake < 0) return 0;
+
+  const values: number[] = [];
+
+  for (let i = firstAwake; i < series.length; i++) {
+    const value = series[i].energyToday;
+    if (value !== null) values.push(value);
+  }
+
+  let from = 0;
+
+  while (
+    from < values.length - 1 &&
+    values[from] > values[from + 1]
+  ) {
+    from += 1;
+  }
+
+  let best: number | null = null;
+
+  for (let i = from; i < values.length; i++) {
+    if (best === null || values[i] > best) best = values[i];
+  }
+
+  return best;
+}
+
+function roundOrNull(value: number | null) {
+  return value === null ? null : Math.round(value);
+}
+
 export async function loadTotals(
   date: string,
-  series: Array<{
-    energyToday: number | null;
-    production: number | null;
-    consumption: number | null;
-    grid: number | null;
-  }>
+  series: TotalsSeries
 ): Promise<DayTotals> {
-  /*
-   * Production : le compteur du jour de l'onduleur, dont on
-   * garde la DERNIÈRE valeur connue de la journée.
-   *
-   * Prendre le maximum serait un piège. Fronius remet ce
-   * compteur à zéro au réveil de l'onduleur, pas à minuit :
-   * entre minuit et le lever du soleil, les relevés portent
-   * encore le total de la VEILLE. Avec un maximum, une journée
-   * moins productive que la précédente hériterait
-   * définitivement du total de la veille — une erreur
-   * silencieuse, impossible à repérer à l'œil.
-   *
-   * La dernière valeur, elle, se corrige d'elle-même dès que
-   * le compteur repart de zéro, et vaut le total complet une
-   * fois la journée finie.
-   */
-
-  let productionWh: number | null = null;
-
-  for (const point of series) {
-    if (point.energyToday === null) continue;
-    productionWh = point.energyToday;
-  }
+  let productionWh = productionFromCounter(series);
 
   /*
    * Réseau : différence entre le compteur au début du jour et
    * celui au début du lendemain. Pour aujourd'hui, le
    * lendemain n'existe pas encore, on prend donc le compteur
    * courant.
+   *
+   * Pour une journée PASSÉE sans relevé du lendemain (coupure
+   * de collecte), surtout pas de compteur courant : la
+   * différence engloberait plusieurs jours. On retombe alors
+   * sur la courbe, signalée comme estimée.
    */
+
+  const isToday = date >= todayLocal();
 
   const start = await meterStart(date);
 
@@ -593,7 +659,7 @@ export async function loadTotals(
     nextDay(date)
   );
 
-  if (!end) end = await loadMeter();
+  if (!end && isToday) end = await loadMeter();
 
   let rawImport: number | null = null;
   let rawExport: number | null = null;
@@ -647,19 +713,32 @@ export async function loadTotals(
     exportWh !== null;
 
   if (known) {
+    const production = Math.round(productionWh!);
+    const imported = Math.round(importWh!);
+    const exported = Math.round(exportWh!);
+
+    /*
+     * Ce qu'on a produit et gardé pour soi : la production
+     * moins ce qui est reparti au réseau, borné entre 0 et la
+     * production. Les bornes absorbent le léger décalage entre
+     * deux appareils de mesure (onduleur et Smart Meter) les
+     * jours où presque tout est injecté.
+     */
+    const selfConsumed = Math.min(
+      production,
+      Math.max(0, production - exported)
+    );
+
     return {
-      productionWh,
-      importWh,
-      exportWh,
-      /* Ce que la maison a consommé = ce qu'on a produit,
-         plus ce qu'on a pris au réseau, moins ce qu'on lui a
-         rendu. */
-      consumptionWh: productionWh! + importWh! - exportWh!,
-      /* Ce qu'on a produit et gardé pour soi. */
-      selfConsumedWh: Math.max(
-        0,
-        productionWh! - exportWh!
-      ),
+      productionWh: production,
+      importWh: imported,
+      exportWh: exported,
+      /* Ce que la maison a consommé = ce qu'elle a pris au
+         réseau + ce qu'elle a pris aux panneaux. C'est
+         production + soutirage - injection, mais écrit de
+         façon à ne jamais devenir négatif. */
+      consumptionWh: imported + selfConsumed,
+      selfConsumedWh: selfConsumed,
       estimated,
     };
   }
@@ -689,17 +768,40 @@ export async function loadTotals(
     )
   );
 
-  return {
-    productionWh,
+  const fallback: DayTotals = {
+    productionWh: roundOrNull(productionWh),
     importWh: fallbackImport,
     exportWh: fallbackExport,
     consumptionWh,
     selfConsumedWh:
       productionWh !== null && fallbackExport !== null
-        ? Math.max(0, productionWh - fallbackExport)
+        ? Math.round(
+            Math.min(
+              productionWh,
+              Math.max(0, productionWh - fallbackExport)
+            )
+          )
         : null,
-    estimated: true,
+    estimated: false,
   };
+
+  /* « Estimé » seulement s'il y a quelque chose à estimer :
+     une journée sans aucune donnée n'est pas une estimation,
+     c'est un trou. Sinon tout un mois vide passait pour
+     « approché » dans les vues mois et année. */
+  fallback.estimated = !isEmptyTotals(fallback);
+
+  return fallback;
+}
+
+function isEmptyTotals(totals: DayTotals) {
+  return (
+    totals.productionWh === null &&
+    totals.importWh === null &&
+    totals.exportWh === null &&
+    totals.consumptionWh === null &&
+    totals.selfConsumedWh === null
+  );
 }
 
 /*
@@ -722,6 +824,100 @@ export async function loadTotals(
 
 const KEY_DAY_TOTALS = 'solar:totals';
 const KEY_MONTH_TOTALS = 'solar:months';
+
+/*
+ * Version du calcul, inscrite dans chaque total mis en cache.
+ *
+ * Le cache des journées passées était réputé éternel ; c'est
+ * ce qui a figé le bogue de la production à zéro sur des mois
+ * entiers. Désormais chaque entrée porte le numéro du calcul
+ * qui l'a produite, et une entrée d'une version antérieure est
+ * recalculée à la première lecture, sans migration à lancer ni
+ * clé à changer. Le champ est retiré avant d'envoyer les
+ * totaux : la forme de la réponse ne bouge pas.
+ *
+ * Exception : les journées importées de l'archive de l'onduleur
+ * (lib/solarBackfill.ts) n'ont pas de courbe à partir de
+ * laquelle on pourrait les recalculer. Leur ancienne entrée
+ * reste donc valable telle quelle, voir trustedLegacy().
+ */
+
+const CACHE_VERSION = 2;
+
+type CachedTotals = DayTotals & { v?: number };
+
+function parseCached(raw: unknown): CachedTotals | null {
+  if (typeof raw !== 'string' || !raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as CachedTotals)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/* Les seuls champs publics, dans l'ordre d'origine. */
+function publicTotals(totals: DayTotals): DayTotals {
+  return {
+    productionWh: totals.productionWh ?? null,
+    importWh: totals.importWh ?? null,
+    exportWh: totals.exportWh ?? null,
+    consumptionWh: totals.consumptionWh ?? null,
+    selfConsumedWh: totals.selfConsumedWh ?? null,
+    estimated: Boolean(totals.estimated),
+  };
+}
+
+function toCache(totals: DayTotals) {
+  return JSON.stringify({
+    ...publicTotals(totals),
+    v: CACHE_VERSION,
+  });
+}
+
+/*
+ * Totaux tirés directement de l'archive de l'onduleur, quand
+ * la journée y figure. Même calcul que la route d'import.
+ */
+
+function backfillTotals(date: string): DayTotals | null {
+  const row = BACKFILL[date];
+
+  if (!row) return null;
+
+  const [production, consumption, imported, exported] = row;
+
+  return {
+    productionWh: production,
+    importWh: imported,
+    exportWh: exported,
+    consumptionWh: consumption,
+    selfConsumedWh: Math.max(production - exported, 0),
+    estimated: false,
+  };
+}
+
+/*
+ * Une entrée sans numéro de version vient de l'ancien code.
+ * On ne la garde que si elle est une journée importée de
+ * l'archive avec une production réelle : tout le reste est
+ * suspect (production à zéro, ou différence de compteurs prise
+ * sur plusieurs jours) et se recalcule.
+ */
+
+function trustedLegacy(
+  date: string,
+  cached: CachedTotals
+): boolean {
+  return (
+    BACKFILL[date] !== undefined &&
+    typeof cached.productionWh === 'number' &&
+    cached.productionWh > 0
+  );
+}
 
 /*
  * Nombre maximum de mois manquants reconstitués par requête.
@@ -789,49 +985,66 @@ function addTotals(a: DayTotals, b: DayTotals): DayTotals {
     exportWh: sum(a.exportWh, b.exportWh),
     consumptionWh: sum(a.consumptionWh, b.consumptionWh),
     selfConsumedWh: sum(a.selfConsumedWh, b.selfConsumedWh),
-    estimated: a.estimated || b.estimated,
+    /* Une journée vide n'apporte rien au total : elle ne doit
+       pas non plus le marquer comme estimé. */
+    estimated:
+      (a.estimated && !isEmptyTotals(a)) ||
+      (b.estimated && !isEmptyTotals(b)),
   };
 }
 
 /*
  * Totaux d'une journée, depuis le cache si elle est révolue.
+ *
+ * `points` est facultatif : la vue jour vient de lire la
+ * courbe, inutile de la relire une seconde fois.
  */
 
 export async function ensureDayTotals(
-  date: string
+  date: string,
+  points?: Awaited<ReturnType<typeof loadDay>>
 ): Promise<DayTotals> {
   const complete = date < todayLocal();
 
   if (complete) {
-    const cached = await command([
-      'HGET',
-      KEY_DAY_TOTALS,
-      date,
-    ]);
+    const cached = parseCached(
+      await command(['HGET', KEY_DAY_TOTALS, date])
+    );
 
-    if (typeof cached === 'string') {
-      try {
-        return JSON.parse(cached) as DayTotals;
-      } catch {
-        /* Cache illisible : on recalcule plutôt que de
-           propager une valeur douteuse. */
-      }
+    if (
+      cached &&
+      (cached.v === CACHE_VERSION ||
+        trustedLegacy(date, cached))
+    ) {
+      return publicTotals(cached);
     }
   }
 
-  const points = await loadDay(date);
-  const totals = await loadTotals(date, points);
+  const series = points ?? (await loadDay(date));
+
+  let totals = await loadTotals(date, series);
+
+  /*
+   * Journée de l'archive sans courbe exploitable (l'import a
+   * été fait avant le branchement du Push Service) : l'archive
+   * de l'onduleur fait foi, plutôt qu'un total vide ou
+   * reconstitué.
+   */
+
+  if (complete && (totals.estimated || isEmptyTotals(totals))) {
+    totals = backfillTotals(date) ?? totals;
+  }
 
   if (complete) {
     await command([
       'HSET',
       KEY_DAY_TOTALS,
       date,
-      JSON.stringify(totals),
+      toCache(totals),
     ]);
   }
 
-  return totals;
+  return publicTotals(totals);
 }
 
 /*
@@ -867,13 +1080,17 @@ export async function importDayTotals(
    */
 
   if (!overwrite) {
-    const existing = await command([
-      'HGET',
-      KEY_DAY_TOTALS,
-      date,
-    ]);
+    const existing = parseCached(
+      await command(['HGET', KEY_DAY_TOTALS, date])
+    );
 
-    if (typeof existing === 'string' && existing) {
+    /* Une ancienne entrée douteuse (production à zéro) ne
+       compte pas comme « déjà là » : l'archive la remplace. */
+    if (
+      existing &&
+      (existing.v === CACHE_VERSION ||
+        trustedLegacy(date, existing))
+    ) {
       return 'existant';
     }
   }
@@ -882,7 +1099,7 @@ export async function importDayTotals(
     'HSET',
     KEY_DAY_TOTALS,
     date,
-    JSON.stringify(totals),
+    toCache(totals),
   ]);
 
   return 'ecrit';
@@ -914,16 +1131,28 @@ export async function loadMonth(month: string) {
     totals: DayTotals;
   }> = [];
 
-  for (const date of days) {
-    /* Inutile d'interroger l'avenir. */
-    if (date > today) continue;
+  /* Inutile d'interroger l'avenir. */
+  const wanted = days.filter((date) => date <= today);
 
+  /*
+   * Les journées sont lues en parallèle. Une à une, un mois
+   * entier à recalculer (une trentaine de jours, quatre ou cinq
+   * commandes Redis chacun) frôlait le temps imparti à la
+   * fonction Vercel ; c'est exactement ce qui arrive une fois,
+   * juste après ce correctif, quand l'ancien cache est jeté.
+   */
+
+  const totals = await Promise.all(
+    wanted.map((date) => ensureDayTotals(date))
+  );
+
+  wanted.forEach((date, index) => {
     rows.push({
       key: date,
       label: String(Number(date.slice(8, 10))),
-      totals: await ensureDayTotals(date),
+      totals: totals[index],
     });
-  }
+  });
 
   return rows;
 }
@@ -940,21 +1169,20 @@ async function readMonthTotals(
 ): Promise<DayTotals | null> {
   if (month >= monthOf(todayLocal())) return null;
 
-  const cached = await command([
-    'HGET',
-    KEY_MONTH_TOTALS,
-    month,
-  ]);
+  const cached = parseCached(
+    await command(['HGET', KEY_MONTH_TOTALS, month])
+  );
 
-  if (typeof cached !== 'string') return null;
+  /*
+   * Cache illisible, ou calculé par l'ancienne version (sans
+   * numéro) : on laisse le calcul reprendre la main. Les mois
+   * d'avant le correctif additionnaient des journées à
+   * production nulle ; aucun ne peut être gardé.
+   */
 
-  try {
-    return JSON.parse(cached) as DayTotals;
-  } catch {
-    /* Cache illisible : on laisse le calcul reprendre la
-       main plutôt que de propager une valeur douteuse. */
-    return null;
-  }
+  if (!cached || cached.v !== CACHE_VERSION) return null;
+
+  return publicTotals(cached);
 }
 
 async function computeMonthTotals(
@@ -976,11 +1204,11 @@ async function computeMonthTotals(
       'HSET',
       KEY_MONTH_TOTALS,
       month,
-      JSON.stringify(totals),
+      toCache(totals),
     ]);
   }
 
-  return totals;
+  return publicTotals(totals);
 }
 
 export async function loadYear(year: string) {
