@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
 
 import { fetchText } from '@/lib/anime';
-import {
-  PLANNING_URL,
-  parsePlanning,
-} from '@/lib/planning';
+import { PLANNING_URL } from '@/lib/planning';
+import { parsePlanningCards } from '@/lib/planningCards';
 
 export async function GET() {
   const html = await fetchText(PLANNING_URL, 3600);
@@ -16,7 +14,10 @@ export async function GET() {
     );
   }
 
-  const items = parsePlanning(html);
+  /* Cartes refaites par Anime-Sama en novembre 2026 : le
+     lien n'est plus le premier attribut. Voir
+     lib/planningCards.ts. */
+  const items = parsePlanningCards(html);
 
   return NextResponse.json(
     {
