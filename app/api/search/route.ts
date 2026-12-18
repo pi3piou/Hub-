@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-const BASE_URL = 'https://anime-sama.to';
+import { BASE_URL } from '@/lib/animeHost';
 
 interface SearchResult {
   name: string;
