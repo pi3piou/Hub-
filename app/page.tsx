@@ -162,6 +162,7 @@ function formatAge(seconds: number) {
 
 export default function HubHome() {
   const [today, setToday] = useState('');
+  const [greeting, setGreeting] = useState('Bonjour');
 
   const [weather, setWeather] = useState<Weather | null>(
     null
@@ -282,6 +283,9 @@ export default function HubHome() {
   useEffect(() => {
     setToday(formatToday());
 
+    const hour = new Date().getHours();
+    setGreeting(hour >= 5 && hour < 12 ? 'Bonjour' : hour >= 12 && hour < 18 ? 'Bon après-midi' : 'Bonsoir');
+
     /*
      * Lu après le montage, comme la date : le serveur n'a pas
      * accès au stockage local, et rendre l'état déplié côté
@@ -366,8 +370,15 @@ export default function HubHome() {
       };
     }
 
+    /*
+     * Sans position (refus, navigateur sans GPS), on n'affiche
+     * plus un message d'erreur à la place de la météo : on
+     * prend celle de la maison, comme l'app iOS.
+     */
+    const HOME = { lat: 43.5387, lon: 6.4665 };
+
     if (!navigator.geolocation) {
-      setGeoState('failed');
+      fetchFor(HOME.lat, HOME.lon);
       return () => {
         cancelled = true;
       };
@@ -392,7 +403,7 @@ export default function HubHome() {
         fetchFor(lat, lon);
       },
       () => {
-        if (!cancelled) setGeoState('refused');
+        if (!cancelled) fetchFor(HOME.lat, HOME.lon);
       },
       { timeout: 8000, maximumAge: 600000 }
     );
@@ -1150,11 +1161,18 @@ export default function HubHome() {
   return (
     <main className="page hub-page">
 
-      <header className="hub-header">
+      <header className="hub-header ios-home-header">
 
-        <span className="eyebrow">AUJOURD&apos;HUI</span>
+        <div>
+          <h1 className="ios-large-title">{greeting}</h1>
+          <p className="ios-subtitle">{today || ' '}</p>
+        </div>
 
-        <h1>{today || ' '}</h1>
+        <Link href="/reglages" className="ios-circle-button" aria-label="Réglages">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.4 4.6-1.7-.4a6.9 6.9 0 0 1-.6 1.5l.9 1.5a.9.9 0 0 1-.1 1.1l-1.2 1.2a.9.9 0 0 1-1.1.1l-1.5-.9c-.5.3-1 .5-1.5.6l-.4 1.7a.9.9 0 0 1-.9.7h-1.7a.9.9 0 0 1-.9-.7l-.4-1.7a6.9 6.9 0 0 1-1.5-.6l-1.5.9a.9.9 0 0 1-1.1-.1l-1.2-1.2a.9.9 0 0 1-.1-1.1l.9-1.5a6.9 6.9 0 0 1-.6-1.5l-1.7-.4a.9.9 0 0 1-.7-.9v-1.7c0-.4.3-.8.7-.9l1.7-.4c.1-.5.3-1 .6-1.5l-.9-1.5a.9.9 0 0 1 .1-1.1l1.2-1.2a.9.9 0 0 1 1.1-.1l1.5.9c.5-.3 1-.5 1.5-.6l.4-1.7c.1-.4.5-.7.9-.7h1.7c.4 0 .8.3.9.7l.4 1.7c.5.1 1 .3 1.5.6l1.5-.9a.9.9 0 0 1 1.1.1l1.2 1.2c.3.3.4.7.1 1.1l-.9 1.5c.3.5.5 1 .6 1.5l1.7.4c.4.1.7.5.7.9v1.7c0 .4-.3.8-.7.9Z" />
+          </svg>
+        </Link>
 
       </header>
 

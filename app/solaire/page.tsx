@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /*
@@ -593,11 +592,10 @@ export default function SolarPage() {
 
       <header className="solar-head">
 
-        <Link href="/" className="solar-back">
-          ‹ Accueil
-        </Link>
-
-        <h1>{labelFor(scope, current)}</h1>
+        {/* Solaire est un onglet : plus de lien retour, mais un
+            grand titre et la période en sous-titre, comme l'app. */}
+        <h1 className="ios-large-title">Solaire</h1>
+        <p className="ios-subtitle solar-period">{labelFor(scope, current)}</p>
 
         <div className="solar-controls">
 

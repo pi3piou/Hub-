@@ -837,13 +837,9 @@ export default function FeedList() {
         onOpenSource={openSource}
         onPrefsChange={handlePrefsChange}
       />
-      <h1
-        className={
-          'app-title' + (scrolled ? '' : ' is-visible')
-        }
-      >
-        {appName}
-      </h1>
+      {/* Grand titre à gauche, comme l'app iOS (l'ancien titre
+          centré « TechFeed » disparaissait au défilement). */}
+      <h1 className="ios-large-title tech-large-title">Actus</h1>
 
       {pending.length > 0 && (
         <button className="new-articles-pill" onClick={showPending}>

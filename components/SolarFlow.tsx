@@ -1,153 +1,25 @@
 'use client';
 
 /*
- * =============================================================
- * FLUX SOLAIRE — TROIS SEGMENTS, UN TRONC COMMUN
+ * =========================================================
+ * FLUX D'ÉNERGIE — même lecture que l'app iOS
  *
- * Les icônes sont DESSINÉES ici, en SVG. La version d'origine
- * utilisait trois caractères de police (☀ ⌂ ⌁) : on héritait
- * alors du dessin de la police du système, sans aucun contrôle
- * sur l'épaisseur, le cadrage ou le style.
+ * Trois pastilles (soleil, maison, réseau) reliées deux à
+ * deux, et des billes qui avancent dans le sens du courant :
+ *   soleil → maison : autoconsommation (orange)
+ *   soleil → réseau : revente (vert)
+ *   réseau → maison : achat (gris)
+ * Les billes vont d'autant plus vite que la puissance est
+ * forte, mais restent lentes : on doit pouvoir les suivre de
+ * l'œil, pas avoir l'impression d'un clignotement.
  *
- * Les billes descendent, longent le bas, et REMONTENT dans le
- * nœud d'arrivée. Ce détour rend le sens du courant lisible
- * d'un coup d'œil.
+ * La borne de recharge n'apparaît pas ici : elle ne parle
+ * qu'en local (Wi-Fi de la maison), le site ne peut pas la
+ * joindre. C'est l'app iOS qui l'affiche.
  *
- * ------------------------------------------------------------
- * CE QUI A CHANGÉ, ET POURQUOI
- *
- * Le dessin était fait de TRAJETS complets — soleil→maison,
- * soleil→réseau — qui se recouvraient sur une partie de leur
- * longueur. Deux conséquences :
- *
- *   1. Les traits restaient affichés la nuit. On ne peut pas
- *      effacer un morceau partagé sans effacer les deux
- *      trajets qui le traversent.
- *
- *   2. Le départ des deux trajets s'empilait sous le soleil,
- *      ce qui déséquilibrait le dessin vers la gauche.
- *
- * Il est maintenant fait de trois SEGMENTS qui se rejoignent
- * sous la maison, et chacun transporte exactement une
- * grandeur :
- *
- *      gauche  → la production
- *      montant → ce que consomme la maison
- *      droit   → l'échange avec le réseau
- *
- * Chacun peut donc s'effacer indépendamment. La nuit, le
- * segment gauche disparaît. À l'équilibre parfait entre
- * production et consommation, c'est le segment droit qui s'en
- * va. C'est vrai physiquement, et c'est ce qui rend le schéma
- * honnête : un trait affiché veut dire qu'il y passe du
- * courant.
- * =============================================================
+ * `grid` suit la convention Fronius : positif = soutirage.
+ * =========================================================
  */
-
-const VW = 320;
-
-/*
- * Un seul niveau de couloir au lieu de deux, donc 26 unités de
- * hauteur gagnées sur l'accueil — où chaque ligne compte.
- */
-const VH = 128;
-
-const NODE_R = 27;
-const NODE_Y = 40;
-
-const SUN_X = 42;
-const HOUSE_X = 160;
-const GRID_X = 278;
-
-/* Le point de partage, sous la maison. */
-const LANE_Y = 112;
-
-const NODE_BOTTOM = NODE_Y + NODE_R;
-
-/*
- * En dessous de ce seuil, ni trait ni bille. Un onduleur au
- * repos n'affiche jamais zéro pile, et des billes rampant pour
- * 3 W laisseraient croire à un flux réel.
- */
-const MIN_WATTS = 20;
-
-/*
- * Vitesse, en secondes pour parcourir un segment de référence.
- *
- * Le palier de pleine vitesse est calé à 6 kW pour qu'une
- * production ordinaire tombe au MILIEU de la plage : au niveau
- * habituel, tout se passerait à fond toute la journée et la
- * vitesse ne dirait plus rien.
- */
-const SLOWEST = 14;
-const FASTEST = 5;
-const FULL_SPEED_W = 6000;
-
-/*
- * Longueurs réelles des tracés, en unités de la viewBox. Le
- * montant est presque quatre fois plus court que les deux
- * autres : à durée égale ses billes ramperaient pendant que
- * celles du bas fileraient. La durée est donc proportionnelle
- * à la longueur, ce qui donne la même vitesse partout.
- */
-const DROP = LANE_Y - NODE_BOTTOM;          /* 45 */
-const RUN = HOUSE_X - SUN_X;                /* 118 */
-const LONG_LEN = DROP + RUN;                /* 163 */
-const SHORT_LEN = DROP;                     /* 45  */
-const REF_LEN = LONG_LEN;
-
-/* Une bille toutes les 45 unités environ : le montant en
-   reçoit une seule, les deux longs segments quatre. Quatre
-   billes sur 45 unités s'empileraient. */
-const SPACING = 45;
-
-function beadCount(length: number) {
-  return Math.max(1, Math.round(length / SPACING));
-}
-
-function duration(watts: number, length: number) {
-  const ratio = Math.min(
-    Math.abs(watts) / FULL_SPEED_W,
-    1
-  );
-
-  const base =
-    SLOWEST - (SLOWEST - FASTEST) * ratio;
-
-  return base * (length / REF_LEN);
-}
-
-function formatWatts(value: number | null) {
-  if (value === null) return '—';
-
-  const watts = Math.round(value);
-
-  if (Math.abs(watts) >= 1000) {
-    return (
-      (watts / 1000).toFixed(1).replace('.', ',') + ' kW'
-    );
-  }
-
-  return watts + ' W';
-}
-
-/* =========================================================
-   LES TROIS TRACÉS
-
-   Le trait dessiné est le même quel que soit le sens du
-   courant ; seul le TRAJET des billes s'inverse. D'où deux
-   familles distinctes : `LANE_*` pour ce qu'on voit, `BEAD_*`
-   pour ce que suivent les billes.
-   ========================================================= */
-
-const LANE_SUN = `M${SUN_X} ${NODE_BOTTOM} V${LANE_Y} H${HOUSE_X}`;
-const LANE_HOUSE = `M${HOUSE_X} ${LANE_Y} V${NODE_BOTTOM}`;
-const LANE_GRID = `M${HOUSE_X} ${LANE_Y} H${GRID_X} V${NODE_BOTTOM}`;
-
-const BEAD_SUN = LANE_SUN;
-const BEAD_HOUSE = LANE_HOUSE;
-const BEAD_GRID_OUT = LANE_GRID;
-const BEAD_GRID_IN = `M${GRID_X} ${NODE_BOTTOM} V${LANE_Y} H${HOUSE_X}`;
 
 type Props = {
   production: number | null;
@@ -155,310 +27,162 @@ type Props = {
   grid: number | null;
 };
 
-/* =========================================================
-   UN SEGMENT
-   ========================================================= */
+const MIN_WATTS = 20;
 
-function Segment({
-  id,
-  lane,
-  bead,
-  watts,
-  length,
-  fromGrid,
-}: {
-  id: string;
-  lane: string;
-  bead: string;
-  watts: number;
-  length: number;
-  fromGrid: boolean;
-}) {
-  const active = Math.abs(watts) >= MIN_WATTS;
+const COLORS = {
+  production: '#FFC72E',
+  selfConsumed: '#FF8533',
+  home: '#619EFF',
+  gridImport: '#9EA3B3',
+  gridExport: '#4DD185',
+};
 
-  const seconds = duration(watts, length);
-  const count = beadCount(length);
+// Positions des pastilles dans le dessin (320 × 250). Les
+// valeurs du haut sont AU-DESSUS des pastilles : en dessous,
+// les traits vers le réseau passaient dessus.
+const SUN = { x: 64, y: 78 };
+const HOUSE = { x: 256, y: 78 };
+const GRID = { x: 160, y: 182 };
+const R = 30;
+
+function formatWatts(value: number | null) {
+  if (value === null || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1000) {
+    return `${(abs / 1000).toLocaleString('fr-FR', { maximumFractionDigits: abs >= 10000 ? 1 : 2, minimumFractionDigits: abs >= 10000 ? 1 : 2 })} kW`;
+  }
+  return `${Math.round(abs)} W`;
+}
+
+/** Segment entre deux pastilles, raccourci pour partir du bord. */
+function edge(from: { x: number; y: number }, to: { x: number; y: number }) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const ux = dx / len;
+  const uy = dy / len;
+  const start = { x: from.x + ux * (R + 6), y: from.y + uy * (R + 6) };
+  const end = { x: to.x - ux * (R + 6), y: to.y - uy * (R + 6) };
+  return { d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)} L${end.x.toFixed(1)} ${end.y.toFixed(1)}`, length: len - 2 * (R + 6) };
+}
+
+function Flow({ id, from, to, watts, color }: { id: string; from: { x: number; y: number }; to: { x: number; y: number }; watts: number; color: string }) {
+  const { d, length } = edge(from, to);
+  const active = watts >= MIN_WATTS;
+
+  // 16 à 46 px/s selon la puissance (8 kW = vitesse maxi).
+  const speed = 16 + Math.min(watts / 8000, 1) * 30;
+  const duration = length / speed;
+  const beads = 3;
 
   return (
-    <>
-      <defs>
-        <path id={id} d={bead} />
-      </defs>
-
-      {/*
-        Le trait reste monté et s'efface en opacité plutôt que
-        d'être retiré du DOM : un segment qui disparaît d'un
-        coup au coucher du soleil se remarque à peine, un
-        segment qui s'estompe se lit.
-      */}
-      <path
-        className={
-          active ? 'flow-lane' : 'flow-lane is-off'
-        }
-        d={lane}
-      />
-
-      {active &&
-        Array.from({ length: count }).map((_, index) => (
-          <circle
-            key={index}
-            className={
-              fromGrid
-                ? 'flow-bead is-from-grid'
-                : 'flow-bead'
-            }
-            r={3.5}
-            style={{
-              animationDuration: seconds + 's',
-              animationDelay:
-                -(seconds / count) * index + 's',
-            }}
-          >
-            {/*
-              `begin` négatif décale la PHASE : la bille démarre
-              comme si l'animation tournait déjà depuis ce
-              temps-là. C'est ce qui les répartit le long du
-              trajet dès la première image.
-            */}
-            <animateMotion
-              dur={seconds + 's'}
-              begin={-(seconds / count) * index + 's'}
-              repeatCount="indefinite"
-              rotate="0"
-            >
-              <mpath href={'#' + id} />
-            </animateMotion>
-
-            {/*
-              La COULEUR est animée en CSS, pas ici. SMIL
-              n'interpole pas les variables CSS : il aurait
-              fallu écrire les teintes en dur et perdre le
-              thème clair.
-            */}
-            <animate
-              attributeName="opacity"
-              values="0;1;1;0"
-              keyTimes="0;0.14;0.86;1"
-              dur={seconds + 's'}
-              begin={-(seconds / count) * index + 's'}
-              repeatCount="indefinite"
-            />
-          </circle>
-        ))}
-    </>
+    <g>
+      <path id={id} d={d} className="flow2-track" />
+      {active && (
+        <>
+          <path d={d} className="flow2-glow" style={{ stroke: color }} />
+          {Array.from({ length: beads }, (_, i) => (
+            <circle key={i} r="3.6" fill={color} className="flow2-bead">
+              <animateMotion dur={`${duration.toFixed(2)}s`} begin={`${(-(duration / beads) * i).toFixed(2)}s`} repeatCount="indefinite" rotate="auto">
+                <mpath href={`#${id}`} />
+              </animateMotion>
+            </circle>
+          ))}
+        </>
+      )}
+    </g>
   );
 }
 
-/* =========================================================
-   LE SCHÉMA
-   ========================================================= */
+function Node({ at, color, on, children }: { at: { x: number; y: number }; color: string; on: boolean; children: React.ReactNode }) {
+  return (
+    <g className={on ? 'flow2-node' : 'flow2-node is-dim'} transform={`translate(${at.x} ${at.y})`}>
+      <circle r={R} fill={color} fillOpacity={on ? 0.16 : 0.06} stroke={color} strokeOpacity={on ? 0.9 : 0.3} strokeWidth="1.6" />
+      <g fill={color} stroke={color} opacity={on ? 1 : 0.45}>
+        {children}
+      </g>
+    </g>
+  );
+}
 
-export default function SolarFlow({
-  production,
-  consumption,
-  grid,
-}: Props) {
-  const pv = production ?? 0;
-  const load = consumption ?? 0;
+function Label({ at, value, caption, above = false }: { at: { x: number; y: number }; value: string; caption: string; above?: boolean }) {
+  // Au-dessus : la légende d'abord, la valeur juste sur la pastille.
+  return above ? (
+    <g transform={`translate(${at.x} ${at.y - R - 26})`} className="flow2-label">
+      <text className="flow2-caption" textAnchor="middle">{caption}</text>
+      <text className="flow2-value" textAnchor="middle" y="17">{value}</text>
+    </g>
+  ) : (
+    <g transform={`translate(${at.x} ${at.y + R + 20})`} className="flow2-label">
+      <text className="flow2-value" textAnchor="middle">{value}</text>
+      <text className="flow2-caption" textAnchor="middle" y="15">{caption}</text>
+    </g>
+  );
+}
+
+export default function SolarFlow({ production, consumption, grid }: Props) {
+  const pv = Math.max(0, production ?? 0);
+  const load = Math.max(0, consumption ?? 0);
   const net = grid ?? 0;
 
-  /* `net` positif = soutirage. Le trajet de droite change donc
-     de sens selon le signe. */
-  const importing = net > 0;
-
-  const exchange = Math.abs(net);
+  const imported = Math.max(0, net);
+  const exported = Math.max(0, -net);
+  const selfConsumed = Math.max(0, Math.min(pv - exported, load));
 
   const sunOn = pv >= MIN_WATTS;
   const houseOn = load >= MIN_WATTS;
-  const gridOn = exchange >= MIN_WATTS;
-
-  /*
-   * Le montant prend la couleur du réseau uniquement quand le
-   * soleil ne donne rien du tout : c'est alors bien du courant
-   * réseau qui monte à la maison. Dès qu'il y a de la
-   * production, même partielle, elle est prioritaire dans
-   * l'autoconsommation — la teinte solaire reste juste.
-   */
-  const houseFedByGrid = !sunOn;
+  const gridOn = Math.abs(net) >= MIN_WATTS;
 
   const label = sunOn
-    ? importing
+    ? imported >= MIN_WATTS
       ? 'Le soleil et le réseau alimentent la maison'
-      : 'Le soleil alimente la maison et injecte le surplus au réseau'
+      : 'Le soleil alimente la maison et revend le surplus'
     : 'Le réseau alimente la maison, le soleil ne produit pas';
 
   return (
-    <div className="flow">
+    <div className="flow2">
+      <svg viewBox="0 0 320 254" role="img" aria-label={label}>
+        <Flow id="f-sun-house" from={SUN} to={HOUSE} watts={selfConsumed} color={COLORS.selfConsumed} />
+        <Flow id="f-sun-grid" from={SUN} to={GRID} watts={exported} color={COLORS.gridExport} />
+        <Flow id="f-grid-house" from={GRID} to={HOUSE} watts={imported} color={COLORS.gridImport} />
 
-      <svg
-        className="flow-svg"
-        viewBox={`0 0 ${VW} ${VH}`}
-        role="img"
-        aria-label={label}
-      >
+        <Node at={SUN} color={COLORS.production} on={sunOn}>
+          <circle r="7" stroke="none" />
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = (i * Math.PI) / 4;
+            return <line key={i} x1={Math.cos(a) * 11} y1={Math.sin(a) * 11} x2={Math.cos(a) * 15} y2={Math.sin(a) * 15} strokeWidth="2.4" strokeLinecap="round" />;
+          })}
+        </Node>
 
-        {/* --- SEGMENT GAUCHE : la production --- */}
+        <Node at={HOUSE} color={COLORS.home} on={houseOn}>
+          <path d="M-12 -1 0 -12 12 -1 M-8.5 -3.5 V11 H8.5 V-3.5" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="-3" y="3" width="6" height="8" rx="1" stroke="none" />
+        </Node>
 
-        <Segment
-          id="flow-seg-sun"
-          lane={LANE_SUN}
-          bead={BEAD_SUN}
-          watts={pv}
-          length={LONG_LEN}
-          fromGrid={false}
+        <Node at={GRID} color={imported >= exported ? COLORS.gridImport : COLORS.gridExport} on={gridOn}>
+          <path d="M-7 13 -3 -12 H3 L7 13 M-11 -6 H11 M-9 1 H9 M-5 -12 L0 -16 5 -12" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </Node>
+
+        <Label at={SUN} value={formatWatts(production)} caption="Production" above />
+        <Label at={HOUSE} value={formatWatts(consumption)} caption="Maison" above />
+        <Label
+          at={GRID}
+          value={formatWatts(grid === null ? null : Math.abs(net))}
+          caption={grid === null || !gridOn ? 'Réseau' : imported > 0 ? 'Acheté' : 'Revendu'}
         />
-
-        {/* --- MONTANT : ce que consomme la maison --- */}
-
-        <Segment
-          id="flow-seg-house"
-          lane={LANE_HOUSE}
-          bead={BEAD_HOUSE}
-          watts={load}
-          length={SHORT_LEN}
-          fromGrid={houseFedByGrid}
-        />
-
-        {/* --- SEGMENT DROIT : l'échange avec le réseau --- */}
-
-        <Segment
-          id="flow-seg-grid"
-          lane={LANE_GRID}
-          bead={importing ? BEAD_GRID_IN : BEAD_GRID_OUT}
-          watts={exchange}
-          length={LONG_LEN}
-          fromGrid={importing}
-        />
-
-        {/*
-          Un nœud dont plus rien ne part ni n'arrive s'estompe
-          avec son segment. La nuit, un soleil en pleine
-          couleur relié à rien raconterait encore quelque chose
-          de faux.
-        */}
-
-        {/* --- SOLEIL --- */}
-
-        <g
-          className={
-            sunOn ? 'flow-node' : 'flow-node is-dim'
-          }
-          transform={`translate(${SUN_X} ${NODE_Y})`}
-        >
-
-          <circle
-            className="flow-ring is-sun"
-            r={NODE_R}
-          />
-
-          <circle className="flow-glyph is-sun" r={7} />
-
-          {[0, 45, 90, 135, 180, 225, 270, 315].map(
-            (angle) => (
-              <line
-                key={angle}
-                className="flow-glyph-line is-sun"
-                x1={0}
-                y1={-11}
-                x2={0}
-                y2={-15}
-                transform={`rotate(${angle})`}
-              />
-            )
-          )}
-
-        </g>
-
-        {/* --- MAISON --- */}
-
-        <g
-          className={
-            houseOn ? 'flow-node' : 'flow-node is-dim'
-          }
-          transform={`translate(${HOUSE_X} ${NODE_Y})`}
-        >
-
-          <circle
-            className="flow-ring is-house"
-            r={NODE_R}
-          />
-
-          {/* Toit et corps en un seul tracé continu : deux
-              formes séparées se désalignaient d'un demi-pixel
-              selon la mise à l'échelle. */}
-          <path
-            className="flow-glyph-line is-house"
-            d="M-11 -1 L0 -10 L11 -1 M-8 -1 L-8 11 L8 11 L8 -1"
-          />
-
-          <path
-            className="flow-glyph-line is-house"
-            d="M-2.5 11 L-2.5 3.5 L2.5 3.5 L2.5 11"
-          />
-
-        </g>
-
-        {/* --- RÉSEAU : un pylône, pas un éclair --- */}
-
-        <g
-          className={
-            gridOn ? 'flow-node' : 'flow-node is-dim'
-          }
-          transform={`translate(${GRID_X} ${NODE_Y})`}
-        >
-
-          <circle
-            className="flow-ring is-grid"
-            r={NODE_R}
-          />
-
-          <path
-            className="flow-glyph-line is-grid"
-            d="M-9 12 L-3.5 -11 L3.5 -11 L9 12 M-6.6 -2 L6.6 -2 M-7.8 5 L7.8 5 M-3.5 -11 L3.5 -11"
-          />
-
-          <path
-            className="flow-glyph-line is-grid"
-            d="M-12 -8 L-3.9 -8 M12 -8 L3.9 -8"
-          />
-
-        </g>
-
       </svg>
 
-      <div className="flow-values">
-
-        <div className="flow-value">
-          <strong className={sunOn ? undefined : 'is-idle'}>
-            {formatWatts(production)}
-          </strong>
-          <small>Production</small>
-        </div>
-
-        <div className="flow-value">
-          <strong className={houseOn ? undefined : 'is-idle'}>
-            {formatWatts(consumption)}
-          </strong>
-          <small>Maison</small>
-        </div>
-
-        <div className="flow-value">
-          <strong className={gridOn ? undefined : 'is-idle'}>
-            {formatWatts(
-              grid === null ? null : exchange
-            )}
-          </strong>
-          <small>
-            {grid === null || !gridOn
-              ? 'Réseau'
-              : importing
-                ? 'Soutiré'
-                : 'Injecté'}
-          </small>
-        </div>
-
+      <div className="flow2-legend">
+        {selfConsumed >= MIN_WATTS && (
+          <span><i style={{ background: COLORS.selfConsumed }} />Autoconsommé {formatWatts(selfConsumed)}</span>
+        )}
+        {exported >= MIN_WATTS && (
+          <span><i style={{ background: COLORS.gridExport }} />Revendu {formatWatts(exported)}</span>
+        )}
+        {imported >= MIN_WATTS && (
+          <span><i style={{ background: COLORS.gridImport }} />Acheté {formatWatts(imported)}</span>
+        )}
       </div>
-
     </div>
   );
 }

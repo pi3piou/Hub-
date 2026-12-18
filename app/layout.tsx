@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import HubMenu from '@/components/HubMenu';
 import Navbar from '@/components/Navbar';
+import TabBar from '@/components/TabBar';
 import ProfileGate from '@/components/ProfileGate';
 
 export const metadata: Metadata = {
@@ -69,15 +69,15 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var t=localStorage.getItem('anime_theme');if(t==='light'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}})();",
+              "(function(){try{var t=localStorage.getItem('anime_theme');if(t==='auto'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}})();",
           }}
         />
       </head>
       <body>
         <ProfileGate>
-          {children}
-          <HubMenu />
           <Navbar />
+          {children}
+          <TabBar />
         </ProfileGate>
       </body>
     </html>
