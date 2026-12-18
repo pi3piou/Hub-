@@ -9,8 +9,9 @@
  * =========================================================
  */
 
-export const PLANNING_URL =
-  'https://anime-sama.to/planning/';
+import { BASE_URL } from './animeHost';
+
+export const PLANNING_URL = BASE_URL + '/planning/';
 
 export interface PlanningItem {
   slug: string;
