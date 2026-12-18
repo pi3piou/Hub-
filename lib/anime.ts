@@ -4,7 +4,9 @@
  * =========================================================
  */
 
-export const BASE_URL = 'https://anime-sama.to';
+import { BASE_URL } from './animeHost';
+
+export { BASE_URL };
 
 /*
  * Les balises <script> et <style> contiennent des
