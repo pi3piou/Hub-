@@ -191,7 +191,12 @@ export async function GET(request: Request) {
       : requestedText;
 
     const { players, jeton } = parsePartLinks(
-      effectiveText as string
+      effectiveText as string,
+      {
+        slug,
+        part: typeof part === 'number' ? 'saison' + part : part,
+        lang: effectiveLang,
+      }
     );
 
     const defaultPlayerIndex =
