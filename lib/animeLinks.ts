@@ -93,7 +93,16 @@ function fallbackName(host: string, index: number) {
  * regarder qu'une.
  */
 
-export function parsePartLinks(text: string): PartLinks {
+export interface PartContext {
+  slug: string;
+  part: string;
+  lang: string;
+}
+
+export function parsePartLinks(
+  text: string,
+  context?: PartContext
+): PartLinks {
   const jeton =
     text.match(
       /(?:var|let|const)\s+epsJeton\s*=\s*"([^"]+)"/
@@ -153,10 +162,22 @@ export function parsePartLinks(text: string): PartLinks {
 
         if (!jeton) return '';
 
+        /* La page de la partie voyage avec le lien. Sans
+           elle, la route /api/anime/lien devrait se contenter
+           du jeton ci-dessous — et un jeton frappe pour une
+           requete n'est pas accepte depuis une autre : 401.
+           Elle en refabrique donc un au moment de resoudre. */
+        const page = context
+          ? '&s=' + encodeURIComponent(context.slug) +
+            '&p=' + encodeURIComponent(context.part) +
+            '&g=' + encodeURIComponent(context.lang)
+          : '';
+
         return (
           '/api/anime/lien' +
           '?j=' + encodeURIComponent(jeton) +
-          '&l=' + encodeURIComponent(entry.slice(5))
+          '&l=' + encodeURIComponent(entry.slice(5)) +
+          page
         );
       })
       .filter(Boolean);
