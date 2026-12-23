@@ -64,6 +64,18 @@ function isJunkImage(fullTag, src) {
   const tag = fullTag.toLowerCase();
 
   if (/\/(blank|spacer|transparent)\.(gif|png)/.test(s)) return true;
+
+  // Encarts du site : suggestions de produits, promo de l'app, vignettes d'autres articles.
+  if (/kgps__|article-thumbnail-/.test(tag) || /\/premium\//.test(s)) return true;
+
+  /*
+   * `wp-image-123` : image insérée à la main par le rédacteur,
+   * donc toujours du contenu. Sans cette exception, une photo
+   * nommée « Ikea-Magasin-Logo » passait pour un logo du site
+   * et disparaissait de l'article.
+   */
+  const editorial = /wp-image-\d+/.test(tag) && !/\.svg(\?|$)/.test(s);
+  const minSize = editorial ? 60 : 150;
   if (/\/appstore\//.test(s)) return true;
 
   const nameJunk = [
@@ -71,16 +83,18 @@ function isJunkImage(fullTag, src) {
     'favicon', 'cropped-', 'placeholder', 'default-', 'share-', 'social-',
     'badge', 'banner-ad', '-ad-', 'author-', 'profile-', 'redacteurs',
   ];
-  if (nameJunk.some((j) => s.includes(j))) return true;
+  if (!editorial && nameJunk.some((j) => s.includes(j))) return true;
 
   const fileName = s.split('/').pop() || s;
   const wordJunk = [/(^|[\/_.-])icons?([._-]|$)/, /(^|[\/_.-])logos?([._-]|$)/];
-  if (wordJunk.some((re) => re.test(fileName))) return true;
+  if (!editorial && wordJunk.some((re) => re.test(fileName))) return true;
 
-  const widthMatch = tag.match(/width=["']?(\d+)/);
-  const heightMatch = tag.match(/height=["']?(\d+)/);
-  if (widthMatch && parseInt(widthMatch[1]) < 150) return true;
-  if (heightMatch && parseInt(heightMatch[1]) < 150) return true;
+  const widthMatch = tag.match(/\swidth=["']?(\d+)/);
+  const heightMatch = tag.match(/\sheight=["']?(\d+)/);
+  if (widthMatch && parseInt(widthMatch[1]) < minSize) return true;
+  if (heightMatch && parseInt(heightMatch[1]) < minSize) return true;
+  // Vignettes « à lire aussi » : 192, 310 ou 350 px de large.
+  if (!editorial && widthMatch && parseInt(widthMatch[1]) <= 350) return true;
 
   return false;
 }
@@ -108,8 +122,52 @@ function isConsentBlock(text) {
   return exact.some((phrase) => lower.includes(phrase));
 }
 
+/* Lecteurs vidéo reconnus dans les <iframe>. */
+const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be|vimeo\.com|dailymotion\.com|dai\.ly|twitch\.tv|tiktok\.com|streamable\.com)$/i;
+
+/*
+ * Adresse d'un <iframe> ou d'un <video>. Beaucoup de sites
+ * mettent « about:blank » dans `src` et la vraie adresse dans
+ * un attribut `data-…` (chargement différé, bandeau cookies).
+ */
+function mediaSrc(tag, baseUrl) {
+  const attrRe = /\s(?:data-[\w-]*src|src)=(?:"([^"]+)"|'([^']+)')/gi;
+  let m;
+  while ((m = attrRe.exec(tag))) {
+    const raw = decodeEntities(m[1] || m[2]).trim();
+    if (!raw || /^(about|data|javascript):/i.test(raw)) continue;
+    const abs = resolveUrl(raw, baseUrl);
+    if (abs && /^https?:/.test(abs)) return abs;
+  }
+  return null;
+}
+
+function attr(value) {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
 function buildContent(html, baseUrl) {
   let m;
+
+  /*
+   * Citations et tweets d'abord : leurs <p> internes ne
+   * doivent pas ressortir une seconde fois comme paragraphes.
+   */
+  const quotes = [];
+  const bqRe = /<blockquote([^>]*)>([\s\S]*?)<\/blockquote>/gi;
+  while ((m = bqRe.exec(html))) {
+    const text = stripTags(m[2].replace(/<\/p>|<br\s*\/?>/gi, ' '));
+    const status = /twitter-tweet/i.test(m[1])
+      && m[2].match(/https?:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w+)\/status\/(\d+)/i);
+    quotes.push({
+      idx: m.index,
+      end: m.index + m[0].length,
+      text,
+      tweet: status ? `https://x.com/${status[1]}/status/${status[2]}` : null,
+      kept: text.length > 10 && !isStopText(text) && !isConsentBlock(text),
+    });
+  }
+  const insideQuote = (idx) => quotes.some((q) => q.kept && idx > q.idx && idx < q.end);
 
   const paragraphs = [];
   let cutAt = html.length;
@@ -118,7 +176,7 @@ function buildContent(html, baseUrl) {
     const text = stripTags(m[1]);
     if (isStopText(text)) { if (m.index < cutAt) cutAt = m.index; continue; }
     if (isNavJunk(text) || isConsentBlock(text)) continue;
-    if (text.length > 40) paragraphs.push({ idx: m.index, text });
+    if (text.length > 40 && !insideQuote(m.index)) paragraphs.push({ idx: m.index, text });
   }
 
   if (paragraphs.length === 0) return '';
@@ -164,20 +222,21 @@ function buildContent(html, baseUrl) {
     }
   }
 
-  const iframeRe = /<iframe[^>]+?(?:data-src|src)=["']([^"']+)["'][^>]*>[\s\S]*?<\/iframe>/gi;
+  const iframeRe = /<iframe\b[^>]*>/gi;
   while ((m = iframeRe.exec(html))) {
-    if (/youtube|youtu\.be|vimeo|dailymotion/i.test(m[1])) {
-      const abs = resolveUrl(m[1], baseUrl);
-      if (abs) push(m.index, 'video', abs);
-    }
+    const abs = mediaSrc(m[0], baseUrl);
+    if (abs && VIDEO_HOSTS.test(new URL(abs).hostname)) push(m.index, 'video', abs);
   }
 
-  const bqRe = /<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi;
-  while ((m = bqRe.exec(html))) {
-    const text = stripTags(m[1]);
-    if (text.length > 10 && !isStopText(text) && !isConsentBlock(text)) {
-      push(m.index, 'quote', text);
-    }
+  // Vidéos hébergées par le site lui-même.
+  const videoRe = /<video\b[^>]*>[\s\S]*?<\/video>/gi;
+  while ((m = videoRe.exec(html))) {
+    const abs = mediaSrc(m[0], baseUrl);
+    if (abs && /\.(mp4|m4v|mov|m3u8)(\?|$)/i.test(abs)) push(m.index, 'file', abs);
+  }
+
+  for (const q of quotes) {
+    if (q.kept) push(q.idx, q.tweet ? 'tweet' : 'quote', q);
   }
 
   items.sort((a, b) => a.idx - b.idx);
@@ -187,8 +246,10 @@ function buildContent(html, baseUrl) {
     if (item.type === 'h') out += `<h3>${item.value}</h3>`;
     else if (item.type === 'p') out += `<p>${item.value}</p>`;
     else if (item.type === 'img') out += `<img src="${item.value}" loading="lazy" alt="" />`;
-    else if (item.type === 'video') out += `<div class="video-embed"><iframe src="${item.value}" allowfullscreen loading="lazy"></iframe></div>`;
-    else if (item.type === 'quote') out += `<blockquote>${item.value}</blockquote>`;
+    else if (item.type === 'video') out += `<div class="video-embed"><iframe src="${attr(item.value)}" allowfullscreen loading="lazy"></iframe></div>`;
+    else if (item.type === 'file') out += `<video src="${attr(item.value)}" controls playsinline preload="metadata"></video>`;
+    else if (item.type === 'tweet') out += `<blockquote class="tweet" data-tweet="${attr(item.value.tweet)}">${item.value.text} <a href="${attr(item.value.tweet)}" target="_blank" rel="noopener">Voir sur X</a></blockquote>`;
+    else if (item.type === 'quote') out += `<blockquote>${item.value.text}</blockquote>`;
   }
   return out;
 }
@@ -223,7 +284,9 @@ export async function GET(request) {
     const content = buildContent(cleaned, baseUrl);
 
     const imageMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
-    const image = imageMatch ? resolveUrl(imageMatch[1], baseUrl) : null;
+    const ogImage = imageMatch ? resolveUrl(imageMatch[1], baseUrl) : null;
+    // Bannière générique du site (partage Facebook/X), pas une photo de l'article.
+    const image = ogImage && !/banner_fb|twittercard/i.test(ogImage) ? ogImage : null;
 
     if (!content) {
       return Response.json({ content: null, image });

@@ -821,9 +821,12 @@ export default function FeedList() {
               <p className="reader-body">{selected.excerpt || "Impossible de charger l'article complet."}</p>
             )}
 
-            <a className="source-link" href={selected.link} target="_blank" rel="noopener noreferrer">
-              Voir la page originale ↗
-            </a>
+            {/* Seulement si le texte n'a pas pu être extrait. */}
+            {!loading && !fullContent && (
+              <a className="source-link" href={selected.link} target="_blank" rel="noopener noreferrer">
+                Voir la page originale ↗
+              </a>
+            )}
           </div>
         </div>
       </>
