@@ -171,7 +171,9 @@ function buildContent(html, baseUrl) {
 
   const paragraphs = [];
   let cutAt = html.length;
-  const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi;
+  // `(?=[\s>])` : sans lui, <picture> passait pour un <p> et avalait
+  // la légende, l'intertitre et le paragraphe qui suivent la photo.
+  const pRe = /<p(?=[\s>])[^>]*>([\s\S]*?)<\/p>/gi;
   while ((m = pRe.exec(html))) {
     const text = stripTags(m[1]);
     if (isStopText(text)) { if (m.index < cutAt) cutAt = m.index; continue; }
@@ -222,6 +224,13 @@ function buildContent(html, baseUrl) {
     }
   }
 
+  // Légendes de photos.
+  const capRe = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/gi;
+  while ((m = capRe.exec(html))) {
+    const text = stripTags(m[1]);
+    if (text.length > 2 && !insideQuote(m.index)) push(m.index, 'caption', text);
+  }
+
   const iframeRe = /<iframe\b[^>]*>/gi;
   while ((m = iframeRe.exec(html))) {
     const abs = mediaSrc(m[0], baseUrl);
@@ -242,10 +251,15 @@ function buildContent(html, baseUrl) {
   items.sort((a, b) => a.idx - b.idx);
 
   let out = '';
+  let previous = '';
   for (const item of items) {
+    // Une légende n'a de sens que juste sous sa photo ou sa vidéo.
+    const underMedia = ['img', 'video', 'file'].includes(previous);
+    previous = item.type;
     if (item.type === 'h') out += `<h3>${item.value}</h3>`;
     else if (item.type === 'p') out += `<p>${item.value}</p>`;
     else if (item.type === 'img') out += `<img src="${item.value}" loading="lazy" alt="" />`;
+    else if (item.type === 'caption') { if (underMedia) out += `<figcaption>${item.value}</figcaption>`; }
     else if (item.type === 'video') out += `<div class="video-embed"><iframe src="${attr(item.value)}" allowfullscreen loading="lazy"></iframe></div>`;
     else if (item.type === 'file') out += `<video src="${attr(item.value)}" controls playsinline preload="metadata"></video>`;
     else if (item.type === 'tweet') out += `<blockquote class="tweet" data-tweet="${attr(item.value.tweet)}">${item.value.text} <a href="${attr(item.value.tweet)}" target="_blank" rel="noopener">Voir sur X</a></blockquote>`;
@@ -277,7 +291,9 @@ export async function GET(request) {
     let cleaned = html
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<footer[\s\S]*?<\/footer>/gi, '');
+      .replace(/<footer[\s\S]*?<\/footer>/gi, '')
+      // Du texte désactivé par le site traîne parfois en commentaire.
+      .replace(/<!--[\s\S]*?-->/g, '');
 
     cleaned = cutBeforeComments(cleaned);
 
