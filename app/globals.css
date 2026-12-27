@@ -4156,7 +4156,7 @@ a {
   --radius: var(--radius-md);
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   --page-padding: var(--page-pad);
-  --reader-font-size: 16px;
+  --reader-font-size: 18px;
 
   /* Couleurs par source, reglables depuis le tiroir */
   --tint-iphoneaddict: #2f7bf6;
@@ -4181,28 +4181,12 @@ a {
   overflow-x: visible;
 }
 
-.tech-page:has(.reader-page) {
-  overflow-x: clip;
-}
-
 /* =========================================================
    TECHFEED — REGLES REPRISES DU PROJET D'ORIGINE
    ========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
-}
-
-main:has(.reader-page) { overflow-x: clip; }
-
-.app-title {
-  flex: 1;
-  text-align: center;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0;
-  padding: 0;
 }
 
 .icon-btn, .menu-btn {
@@ -4335,105 +4319,6 @@ main:has(.reader-page) { overflow-x: clip; }
 }
 
 .load-more-btn:disabled { opacity: 0.5; }
-
-.reader-page {
-  transition: transform 0.24s cubic-bezier(.32,.72,0,1), opacity 0.24s ease;
-  will-change: transform;
-}
-
-.reader-page.dragging { transition: none; }
-
-.reader {
-  background: color-mix(in srgb, var(--tint) 7%, var(--card-bg));
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  border: 1px solid var(--card-border);
-  border-radius: 0;
-  margin-left: calc(-1 * var(--page-padding));
-  margin-right: calc(-1 * var(--page-padding));
-  padding: 24px var(--page-padding) 32px;
-}
-
-.reader-title {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.35;
-  margin-bottom: 8px;
-}
-
-.reader-body {
-  font-size: var(--reader-font-size);
-  line-height: 1.6;
-  color: var(--text);
-  margin: 16px 0 20px;
-}
-
-.reader-full p, .reader-full li { font-size: var(--reader-font-size); }
-
-.reader-full p { margin-bottom: 14px; }
-
-.reader-full a { color: var(--accent); }
-
-.reader-full h3 {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 22px 0 10px;
-  line-height: 1.35;
-}
-
-.reader-full blockquote {
-  border-left: 3px solid var(--accent);
-  padding-left: 14px;
-  margin: 16px 0;
-  font-style: italic;
-  color: var(--text-soft);
-}
-
-.reader-full img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  background: var(--card-border);
-  border-radius: 14px;
-  margin: 18px 0;
-}
-
-.reader-full img[data-loaded='true'] {
-  aspect-ratio: auto;
-  object-fit: contain;
-}
-
-.source-link {
-  font-size: 13.5px;
-  color: var(--accent);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.video-embed {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  margin: 18px 0;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #000;
-}
-
-.reader-full video {
-  display: block;
-  width: 100%;
-  margin: 18px 0;
-  border-radius: 14px;
-}
-
-.reader-full .video-embed iframe {
-  position: absolute;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
-  border: none;
-}
 
 .tab-bar {
   position: fixed;
@@ -4893,40 +4778,9 @@ main:has(.reader-page) { overflow-x: clip; }
  * l'un d'eux.
  */
 
-.app-title {
-  position: fixed;
-  top: calc(10px + env(safe-area-inset-top));
-  left: 0; right: 0;
-  z-index: 95;
-  padding: 0 62px;
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 19px;
-  font-weight: 700;
-  margin: 0;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(-6px);
-  transition:
-    opacity var(--ease),
-    transform var(--ease);
-}
-
-.app-title.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Dans un article, il remplace un titre parti vers le haut :
    plus petit, il se lit comme une legende et non comme un
    second titre en concurrence avec le premier. */
-
-.app-title.is-reader {
-  font-size: 15px;
-  font-weight: 750;
-}
 
 .float-btn, .menu-btn {
   position: fixed;
@@ -4941,12 +4795,6 @@ main:has(.reader-page) { overflow-x: clip; }
   -webkit-backdrop-filter: blur(16px) saturate(170%);
   box-shadow: 0 3px 14px rgba(20,20,15,.16), inset 0 1px 0 rgba(255,255,255,.45);
   cursor: pointer;
-}
-
-.float-btn {
-  display: flex; align-items: center; justify-content: center;
-  color: var(--text);
-  padding: 0;
 }
 
 .float-btn:active, .menu-btn:active { transform: scale(0.92); }
@@ -4996,8 +4844,6 @@ main:has(.reader-page) { overflow-x: clip; }
 
 .menu-btn span { height: 2.5px; }
 
-.app-title { top: calc(13px + env(safe-area-inset-top)); }
-
 .icon-field { margin: 14px 0; }
 
 .icon-field span {
@@ -5019,12 +4865,6 @@ main:has(.reader-page) { overflow-x: clip; }
 }
 
 .icon-field input:focus { outline: none; border-color: var(--accent); }
-
-.reader-page.nav-anim {
-  transition: transform 0.26s cubic-bezier(.32,.72,0,1);
-}
-
-.reader-page.dragging { transition: none; }
 
 /* =========================================================
    TECHFEED — REPRISE DU LANGAGE DE VERRE D'ANIME STREAM
@@ -5273,11 +5113,6 @@ main:has(.reader-page) { overflow-x: clip; }
   transition: transform var(--ease-spring);
 }
 
-.float-btn {
-  right: auto;
-  left: 14px;
-}
-
 .menu-btn {
   display: flex;
   flex-direction: column;
@@ -5296,11 +5131,6 @@ main:has(.reader-page) { overflow-x: clip; }
 .float-btn:active,
 .menu-btn:active {
   transform: scale(0.92);
-}
-
-.app-title {
-  color: var(--text);
-  text-shadow: none;
 }
 
 /* Bascule de thème en bas du menu latéral */
@@ -6169,15 +5999,6 @@ main:has(.reader-page) { overflow-x: clip; }
  * colonne. Là, et là seulement, elle sera coupée.
  */
 
-.reader-body,
-.reader-full p,
-.reader-full li {
-  text-align: justify;
-  hyphens: none;
-  -webkit-hyphens: none;
-  overflow-wrap: break-word;
-}
-
 /* Sauf ce qui n'est pas de la prose : une justification sur
    une légende courte ou un lien isolé écarterait deux mots aux
    deux bouts de la ligne. */
@@ -6206,33 +6027,6 @@ main:has(.reader-page) { overflow-x: clip; }
  * =========================================================
  */
 
-.reader-full > * {
-  max-width: 100%;
-}
-
-.reader-full img,
-.reader-full video,
-.reader-full iframe,
-.reader-full embed,
-.reader-full object,
-.reader-full svg {
-  max-width: 100%;
-  height: auto;
-}
-
-.reader-full table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.reader-full pre {
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
 /*
  * Filet de securite au niveau du document. Si malgre tout un
  * element s'echappe, la page refuse de glisser de cote plutot
@@ -6243,14 +6037,6 @@ main:has(.reader-page) { overflow-x: clip; }
 html,
 body {
   overflow-x: clip;
-}
-
-.reader-full figcaption,
-.reader-full blockquote cite,
-.source-link {
-  text-align: left;
-  hyphens: manual;
-  -webkit-hyphens: manual;
 }
 
 /* =========================================================
@@ -6369,64 +6155,38 @@ body {
   transition: width 0.3s ease, height 0.3s ease;
 }
 
-/* La pilule qui glisse. Le contenu recule d'autant qu'elle
-   avance : les deux doivent garder la même transition. */
-.ios-tab-lens {
-  --lens-ease: 0.3s ease;
+/* La pilule qui glisse. `--tab-pos` et `--tab-lift` sont écrits
+   à chaque image par TabBar.tsx : surtout pas de transition
+   dessus. Le décalage est en pourcentage de sa propre largeur,
+   il reste donc calé quand la barre se réduit. */
+.ios-tab-pill {
   position: absolute;
   top: var(--tab-pad);
   left: var(--tab-pad);
   width: var(--tab-w);
   height: var(--tab-h);
-  overflow: hidden;
   border-radius: 999px;
   background: var(--lens-bg);
+  box-shadow: inset 0 0.5px 0.5px rgba(255, 255, 255, calc(0.12 + 0.38 * var(--tab-lift, 0))),
+    0 6px 20px rgba(0, 0, 0, calc(0.3 * var(--tab-lift, 0)));
   pointer-events: none;
-  translate: calc(var(--tab-pos) * (var(--tab-w) + 2px)) 0;
-  scale: 1;
-  transition: translate var(--lens-ease), scale 0.32s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.3s ease,
-    height 0.3s ease, box-shadow 0.25s ease;
+  transform: translateX(calc(var(--tab-pos, 0) * (100% + 2px))) scale(calc(1 + 0.2 * var(--tab-lift, 0)));
+  transition: width 0.3s ease, height 0.3s ease;
+  will-change: transform;
 }
 
-.ios-tab-lens-row {
-  display: flex;
-  gap: 2px;
-  width: max-content;
-  translate: calc(var(--tab-pos) * (var(--tab-w) + 2px) * -1) 0;
-  transition: translate var(--lens-ease);
+.ios-tab {
+  position: relative;
+  color: color-mix(in srgb, var(--text) calc(var(--near, 0) * 100%), var(--text-muted));
 }
 
-.ios-tab-lens .ios-tab {
-  color: var(--text);
+.ios-tab > span {
+  transform: scale(calc(1 + 0.2 * var(--near, 0) * var(--tab-lift, 0)));
 }
 
-.ios-tabbar.is-gliding .ios-tab-lens {
-  --lens-ease: 0.46s cubic-bezier(0.3, 1.28, 0.45, 1);
-}
-
-.ios-tabbar.is-dragging .ios-tab-lens {
-  --lens-ease: 0.08s linear;
-}
-
-.ios-tabbar.is-lifted .ios-tab-lens {
-  scale: 1.24;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 2px rgba(255, 255, 255, 0.16),
-    0 8px 22px rgba(0, 0, 0, 0.32);
-}
-
-:root[data-theme='light'] .ios-tabbar.is-lifted .ios-tab-lens {
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 22px rgba(0, 0, 0, 0.2);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ios-tab-lens,
-  .ios-tab-lens-row {
-    transition: none;
-  }
-
-  .ios-tabbar.is-lifted .ios-tab-lens {
-    scale: 1;
-  }
+.ios-tab > .ios-tab-label {
+  transform: translateY(calc(3px * var(--near, 0) * var(--tab-lift, 0)))
+    scale(calc(1 + 0.12 * var(--near, 0) * var(--tab-lift, 0)));
 }
 
 .ios-tab-icon svg {
@@ -7937,4 +7697,656 @@ body {
 
 .source-toggle .source-more {
   color: var(--text-muted);
+}
+
+/* ---------- Version (Réglages) ---------- */
+
+.version-state {
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.version-state.is-current {
+  color: #30a46c;
+}
+
+.version-update {
+  color: var(--ios-blue);
+}
+
+/* =========================================================
+   LECTEUR D'ARTICLE — repris de l'app iOS (Reader.js)
+   ========================================================= */
+
+.rd {
+  --rd-bg: var(--bg);
+  --rd-ink: var(--text);
+  --rd-muted: var(--text-muted);
+  --rd-line: rgba(128, 128, 140, 0.28);
+  --rd-inset: rgba(128, 128, 140, 0.16);
+  --rd-size: var(--reader-font-size);
+  --rd-sans: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --rd-serif: ui-serif, 'New York', Georgia, serif;
+  position: relative;
+  color: var(--rd-ink);
+  font-family: var(--rd-sans);
+}
+
+.rd[data-look='white'] { --rd-bg: #ffffff; --rd-ink: #111114; --rd-muted: #66666e; }
+.rd[data-look='paper'] { --rd-bg: #f5ecd9; --rd-ink: #4a3b2a; --rd-muted: #806f5a; }
+.rd[data-look='gray'] { --rd-bg: #e9e9ec; --rd-ink: #111114; --rd-muted: #606068; }
+.rd[data-look='sage'] { --rd-bg: #e3ebdd; --rd-ink: #2e3b2b; --rd-muted: #5f6e5a; }
+.rd[data-look='slate'] { --rd-bg: #1e222a; --rd-ink: #e6e6e8; --rd-muted: #9a9da6; }
+.rd[data-look='night'] { --rd-bg: #000000; --rd-ink: #f2f2f4; --rd-muted: #98989f; }
+
+/* La page de lecture occupe tout : ni marges de la liste, ni
+   barre d'onglets, comme dans l'app. */
+.tech-page:has(.rd) {
+  max-width: none;
+  padding: 0 !important;
+}
+
+body:has(.rd) .ios-tabbar {
+  display: none;
+}
+
+.rd-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--rd-bg);
+}
+
+.rd-page {
+  position: relative;
+  min-height: 100vh;
+  overflow: clip;
+  background: var(--rd-bg);
+}
+
+.rd-page[data-from='next'] { animation: rd-up 0.42s cubic-bezier(0.32, 0.72, 0, 1); }
+.rd-page[data-from='previous'] { animation: rd-down 0.42s cubic-bezier(0.32, 0.72, 0, 1); }
+
+@keyframes rd-up {
+  from { transform: translateY(45vh); opacity: 0; }
+}
+
+@keyframes rd-down {
+  from { transform: translateY(-30vh); opacity: 0; }
+}
+
+.rd-hero {
+  position: relative;
+  height: 320px;
+  overflow: hidden;
+  background: var(--rd-inset);
+}
+
+.rd-hero img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rd-hero-full {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.rd-hero-full.is-loaded {
+  opacity: 1;
+}
+
+.rd-hero::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 140px;
+  background: linear-gradient(transparent, var(--rd-bg) 94%);
+  content: '';
+}
+
+.rd-column {
+  position: relative;
+  max-width: 640px;
+  margin: -40px auto 0;
+  padding: 0 16px calc(56px + env(safe-area-inset-bottom));
+}
+
+.rd-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rd-kicker span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 22%, var(--rd-bg));
+  color: color-mix(in srgb, var(--tint) 78%, var(--rd-ink));
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rd-kicker small,
+.rd time {
+  color: var(--rd-muted);
+  font-size: 13px;
+}
+
+.rd h1 {
+  margin: 14px 0;
+  color: var(--rd-ink);
+  font-family: var(--rd-serif);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.rd hr {
+  height: 0.5px;
+  margin: 20px 0;
+  border: 0;
+  background: var(--rd-line);
+}
+
+.rd-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--rd-size) * 0.95);
+  font-size: var(--rd-size);
+  line-height: 1.62;
+}
+
+.rd.is-serif .rd-body {
+  font-family: var(--rd-serif);
+}
+
+.rd-body p,
+.rd-body h3,
+.rd-body blockquote {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* Justifié AVEC césure, comme dans l'app : sans elle, les
+   lignes se remplissent de grands trous entre les mots. */
+.rd.is-justified .rd-body > p:not(.rd-caption, .rd-note),
+.rd.is-justified .rd-body > blockquote {
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  hyphenate-limit-chars: 6 3 3;
+}
+
+.rd-body > .rd-lede {
+  font-size: 1.1em;
+  font-weight: 500;
+}
+
+.rd-body h3 {
+  padding-top: 0.5em;
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.rd-body blockquote {
+  padding: 2px 0 2px 17px;
+  border-left: 3px solid var(--tint);
+  border-radius: 2px;
+  font-family: var(--rd-serif);
+  font-size: 1.05em;
+  font-style: italic;
+  line-height: 1.55;
+}
+
+.rd-body .rd-caption {
+  margin-top: calc(var(--rd-size) * -0.5);
+  color: var(--rd-muted);
+  font-family: var(--rd-sans);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.rd-body .rd-note {
+  color: var(--rd-muted);
+  font-family: var(--rd-sans);
+  font-size: 13px;
+}
+
+/* Une case réservée tant que la photo n'est pas là, pour que
+   le texte ne saute pas. */
+.rd-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  background: var(--rd-inset);
+  color: transparent;
+}
+
+.rd-photo.is-loaded {
+  height: auto;
+  aspect-ratio: auto;
+  background: none;
+}
+
+.rd-retry {
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--rd-inset);
+  color: var(--rd-muted);
+  font: 500 14px var(--rd-sans);
+}
+
+.rd-video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #000;
+}
+
+.rd-video.is-vertical {
+  width: min(300px, 100%);
+  margin: 0 auto;
+  aspect-ratio: 9 / 16;
+}
+
+.rd-video > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.rd-video > button {
+  padding: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 55%, #000), #000);
+}
+
+.rd-video button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rd-video button span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.rd-video svg {
+  width: 28px;
+  height: 28px;
+  fill: #fff;
+}
+
+.rd-tweet,
+.rd-deal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 0.5px solid var(--rd-line);
+  border-radius: 22px;
+  background: var(--rd-inset);
+  color: var(--rd-ink);
+  font-family: var(--rd-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.rd-tweet span {
+  color: var(--rd-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rd-deal > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.rd-deal b { color: #30a46c; font-size: 22px; }
+.rd-deal s { color: var(--rd-muted); font-size: 15px; }
+
+.rd-deal i {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #d93a3a;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.rd-deal code {
+  font-weight: 700;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.rd-site {
+  padding: 13px;
+  border-radius: 999px;
+  background: var(--ios-blue);
+  color: #fff;
+  font: 600 16px var(--rd-sans);
+  text-align: center;
+  text-decoration: none;
+}
+
+.rd-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rd-skeleton span {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--rd-inset);
+  animation: rd-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.rd-skeleton span:nth-child(3n) { width: 60%; }
+
+@keyframes rd-pulse {
+  from { opacity: 0.45; }
+}
+
+/* ---------- Boutons, progression ---------- */
+
+.rd-bar {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: 14px;
+  left: 14px;
+  z-index: 130;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.rd-bar > * {
+  pointer-events: auto;
+}
+
+.rd.is-quiet .rd-bar:not(:has(.dd-menu)) {
+  opacity: 0;
+}
+
+.rd.is-quiet .rd-bar:not(:has(.dd-menu)) > * {
+  pointer-events: none;
+}
+
+.rd-button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background: rgba(30, 30, 34, 0.5);
+  color: #fff;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rd-button svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.rd-button svg.is-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.rd-options {
+  position: relative;
+}
+
+.rd-options .dd-menu {
+  right: 0;
+  left: auto;
+  max-height: min(75vh, 520px);
+  margin-top: 6px;
+  color: var(--text);
+}
+
+.rd-size {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.rd-size button {
+  width: 56px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(128, 128, 140, 0.2);
+  color: var(--text);
+  font: 600 15px var(--rd-sans);
+}
+
+.rd-size button:last-child { font-size: 22px; }
+.rd-size button:disabled { opacity: 0.35; }
+
+.rd-themes {
+  padding: 8px 14px 12px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.rd-themes > div {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.rd-themes button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 140, 0.55);
+  border-radius: 50%;
+}
+
+.rd-themes button[aria-pressed='true'] {
+  outline: 2px solid var(--ios-blue);
+  outline-offset: 1px;
+}
+
+[data-swatch='auto'] { background: linear-gradient(90deg, #ffffff 50%, #000000 50%); }
+[data-swatch='white'] { background: #ffffff; }
+[data-swatch='paper'] { background: #f5ecd9; }
+[data-swatch='gray'] { background: #d9d9de; }
+[data-swatch='sage'] { background: #cfdcc6; }
+[data-swatch='slate'] { background: #1e222a; }
+[data-swatch='night'] { background: #000000; }
+
+.rd-progress {
+  position: fixed;
+  right: 48px;
+  bottom: 4px;
+  left: 48px;
+  z-index: 120;
+  height: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.rd.is-reading .rd-progress {
+  opacity: 1;
+}
+
+.rd-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tint);
+  transform: scaleX(var(--rd-progress, 0));
+  transform-origin: left;
+}
+
+/* ---------- Article suivant / précédent ---------- */
+
+.rd-next,
+.rd-previous {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--rd-ink);
+  font-family: var(--rd-sans);
+  text-align: left;
+}
+
+.rd-next {
+  --rd-pull: var(--rd-bottom, 0);
+  width: 100%;
+  margin-top: 36px;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 0.5px solid var(--rd-line);
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rd-previous {
+  --rd-pull: var(--rd-top, 0);
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  right: 16px;
+  left: 16px;
+  z-index: 140;
+  max-width: 608px;
+  margin: 0 auto;
+  padding: 12px;
+  border: 0.5px solid var(--rd-line);
+  border-radius: 26px;
+  background: var(--rd-bg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  opacity: calc((var(--rd-pull) - 0.14) * 2.1);
+  pointer-events: none;
+}
+
+.rd-next > img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.rd-near {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-near small {
+  display: block;
+  margin-bottom: 3px;
+  color: color-mix(in srgb, var(--tint) 78%, var(--rd-ink));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rd-near strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--rd-serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.28;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.rd-armed,
+.rd.is-bottom-armed .rd-next .rd-idle,
+.rd.is-top-armed .rd-previous .rd-idle {
+  display: none;
+}
+
+.rd.is-bottom-armed .rd-next .rd-armed,
+.rd.is-top-armed .rd-previous .rd-armed {
+  display: inline;
+}
+
+.rd-ring {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--tint);
+  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.rd-ring svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.rd-ring circle {
+  opacity: clamp(0, calc(var(--rd-pull) * 20), 1);
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--rd-pull));
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.rd.is-bottom-armed .rd-next .rd-ring,
+.rd.is-top-armed .rd-previous .rd-ring {
+  background: var(--tint);
+  color: #fff;
+  transform: scale(1.12);
+}
+
+/* iPad et ordinateur : photo plus haute, sinon elle devient un
+   bandeau tout fin. */
+@media (min-width: 700px) {
+  .rd-hero { height: 440px; }
+  .rd h1 { font-size: 32px; }
+}
+
+.rd :is(button, a):focus-visible {
+  outline: 2px solid var(--ios-blue);
+  outline-offset: 2px;
 }

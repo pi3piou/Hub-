@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import ProfileCard from '@/components/ProfileCard';
+import VersionCard from '@/components/VersionCard';
 import { FONT_SIZES, loadFontSize, saveFontSize } from '@/lib/techfeed/prefs';
 
 /*
@@ -137,6 +138,8 @@ export default function SettingsPage() {
       <section className="ios-group">
         <ProfileCard />
       </section>
+
+      <VersionCard />
     </main>
   );
 }

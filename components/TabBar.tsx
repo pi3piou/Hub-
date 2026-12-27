@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 
 /*
@@ -19,9 +19,13 @@ import type { CSSProperties, PointerEvent } from 'react';
  * le bas (libellés masqués) et revient dès qu'on remonte.
  *
  * La pilule glisse d'un onglet à l'autre. Sous le doigt, elle
- * se soulève et grossit l'icône comme une loupe ; on peut
+ * se soulève et les icônes grossissent à son passage ; on peut
  * aussi la faire glisser et relâcher sur l'onglet voulu.
- * Un simple appui marche comme avant.
+ *
+ * Il n'y a qu'UN jeu d'icônes, et tout le mouvement est calculé
+ * au même endroit, une fois par image, hors de React. La
+ * version d'avant superposait une copie grossie des onglets :
+ * en glissant lentement, on voyait les deux.
  *
  * Les sous-sections d'Anime (À suivre / Planning / Biblio)
  * vivent DANS l'onglet, en haut de page (voir Navbar.tsx).
@@ -79,23 +83,106 @@ const TABS: Tab[] = [
   },
 ];
 
+/* `--near` : 1 pour l'icône sous la pilule, 0 pour celles qui
+   en sont à un onglet ou plus. */
+function paint(nav: HTMLElement, pos: number, lift: number) {
+  nav.style.setProperty('--tab-pos', pos.toFixed(4));
+  nav.style.setProperty('--tab-lift', lift.toFixed(4));
+  nav.querySelectorAll<HTMLElement>('.ios-tab').forEach((tab, index) => {
+    tab.style.setProperty('--near', Math.max(0, 1 - Math.abs(index - pos)).toFixed(3));
+  });
+}
+
 export default function TabBar() {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const navRef = useRef<HTMLElement | null>(null);
   const press = useRef<{ id: number; x: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
-
-  /* Position de la pilule : sous le doigt, sinon sur l'onglet
-     choisi (sans attendre la page), sinon sur la page ouverte. */
-  const [finger, setFinger] = useState<number | null>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
-  const [lifted, setLifted] = useState(false);
-  const [gliding, setGliding] = useState(false);
+  const [compact, setCompact] = useState(false);
 
   const current = TABS.findIndex((tab) => tab.match(pathname));
-  const position = finger ?? chosen ?? current;
-  const [compact, setCompact] = useState(false);
+  const currentRef = useRef(current);
+  currentRef.current = current;
+
+  /* Position de départ, pour le tout premier affichage. Ensuite,
+     seule la boucle ci-dessous y touche. */
+  const [initial] = useState(Math.max(0, current));
+
+  const motion = useRef({
+    pos: initial,
+    speed: 0,
+    target: initial,
+    lift: 0,
+    liftSpeed: 0,
+    held: false,
+    frame: 0,
+    time: 0,
+  });
+
+  /* Une image : deux ressorts (position, soulèvement), puis une
+     seule écriture pour la pilule et les quatre icônes. */
+  const tick = useCallback((now: number) => {
+    const m = motion.current;
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const elapsed = Math.min(0.034, Math.max(0.001, (now - m.time) / 1000));
+    m.time = now;
+
+    const steps = 4;
+    const dt = elapsed / steps;
+    const [stiffness, damping] = m.held ? [1500, 72] : [380, 29];
+
+    for (let i = 0; i < steps; i++) {
+      m.speed += ((m.target - m.pos) * stiffness - m.speed * damping) * dt;
+      m.pos += m.speed * dt;
+
+      /* Reste soulevée pendant le trajet, se repose à l'arrivée. */
+      const up = m.held || Math.abs(m.target - m.pos) > 0.2 ? 1 : 0;
+      m.liftSpeed += ((up - m.lift) * 420 - m.liftSpeed * 30) * dt;
+      m.lift += m.liftSpeed * dt;
+    }
+
+    const still =
+      !m.held &&
+      Math.abs(m.target - m.pos) < 0.001 &&
+      Math.abs(m.speed) < 0.01 &&
+      Math.abs(m.lift) < 0.002 &&
+      Math.abs(m.liftSpeed) < 0.02;
+
+    if (still) {
+      m.pos = m.target;
+      m.speed = 0;
+      m.lift = 0;
+      m.liftSpeed = 0;
+    }
+
+    paint(nav, m.pos, m.lift);
+    m.frame = still ? 0 : requestAnimationFrame(tick);
+  }, []);
+
+  const animate = useCallback(() => {
+    const m = motion.current;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      m.pos = m.target;
+      if (navRef.current) paint(navRef.current, m.pos, 0);
+      return;
+    }
+
+    if (m.frame) return;
+    m.time = performance.now();
+    m.frame = requestAnimationFrame(tick);
+  }, [tick]);
+
+  useEffect(() => {
+    const m = motion.current;
+    return () => {
+      cancelAnimationFrame(m.frame);
+      m.frame = 0;
+    };
+  }, []);
 
   useEffect(() => {
     let last = window.scrollY;
@@ -104,6 +191,8 @@ export default function TabBar() {
       const y = window.scrollY;
       const delta = y - last;
 
+      // En haut de page, toujours pleine, même après un saut.
+      if (y <= 80) setCompact(false);
       if (Math.abs(delta) < 6) return;
 
       // Réduite en descendant (au-delà du haut de page),
@@ -119,19 +208,10 @@ export default function TabBar() {
   // Pleine taille à chaque changement de page.
   useEffect(() => {
     setCompact(false);
-    setChosen(null);
-  }, [pathname]);
-
-  /* La loupe reste visible le temps du trajet, puis se repose. */
-  useEffect(() => {
-    if (finger !== null || !gliding) return;
-    const rest = setTimeout(() => setLifted(false), 240);
-    const end = setTimeout(() => setGliding(false), 700);
-    return () => {
-      clearTimeout(rest);
-      clearTimeout(end);
-    };
-  }, [finger, gliding, chosen]);
+    if (motion.current.held) return;
+    motion.current.target = Math.max(0, currentRef.current);
+    animate();
+  }, [pathname, animate]);
 
   const positionAt = (x: number) => {
     const box = navRef.current!.getBoundingClientRect();
@@ -143,9 +223,9 @@ export default function TabBar() {
     if (press.current || e.button !== 0) return;
     press.current = { id: e.pointerId, x: e.clientX, moved: false };
     skipClick.current = false;
-    setFinger(Math.round(positionAt(e.clientX)));
-    setLifted(true);
-    setGliding(true);
+    motion.current.target = Math.round(positionAt(e.clientX));
+    motion.current.held = true;
+    animate();
   };
 
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
@@ -156,50 +236,36 @@ export default function TabBar() {
       p.moved = true;
       navRef.current!.setPointerCapture(e.pointerId);
     }
-    setFinger(positionAt(e.clientX));
+    motion.current.target = positionAt(e.clientX);
   };
 
   const onPointerEnd = (e: PointerEvent<HTMLElement>) => {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
-    setFinger(null);
+    motion.current.held = false;
 
-    if (e.type !== 'pointerup') return;
-
-    const index = Math.round(positionAt(e.clientX));
-
-    /* Simple appui : le lien fait la navigation. */
-    if (!p.moved) {
-      if (index !== current) setChosen(index);
+    /* Geste interrompu : la pilule revient à sa place. */
+    if (e.type !== 'pointerup') {
+      motion.current.target = Math.max(0, current);
       return;
     }
 
-    skipClick.current = true;
-    if (index !== current) {
-      setChosen(index);
-      router.push(TABS[index].href);
-    }
-  };
+    const index = Math.round(positionAt(e.clientX));
+    motion.current.target = index;
 
-  const content = (tab: Tab) => (
-    <>
-      <span className="ios-tab-icon">{tab.icon}</span>
-      <span className="ios-tab-label">{tab.label}</span>
-    </>
-  );
+    /* Simple appui : le lien fait la navigation. */
+    if (!p.moved) return;
+
+    skipClick.current = true;
+    if (index !== current) router.push(TABS[index].href);
+  };
 
   return (
     <nav
       ref={navRef}
-      className={
-        'ios-tabbar' +
-        (compact ? ' is-compact' : '') +
-        (lifted ? ' is-lifted' : '') +
-        (gliding ? ' is-gliding' : '') +
-        (finger !== null && !Number.isInteger(finger) ? ' is-dragging' : '')
-      }
-      style={{ '--tab-pos': Math.max(0, position) } as CSSProperties}
+      className={'ios-tabbar' + (compact ? ' is-compact' : '')}
+      style={{ '--tab-pos': initial } as CSSProperties}
       aria-label="Navigation principale"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -215,7 +281,9 @@ export default function TabBar() {
         e.stopPropagation();
       }}
     >
-      {TABS.map((tab) => {
+      <span className="ios-tab-pill" aria-hidden="true" />
+
+      {TABS.map((tab, index) => {
         const active = tab.match(pathname);
 
         return (
@@ -223,6 +291,7 @@ export default function TabBar() {
             key={tab.href}
             href={tab.href}
             className="ios-tab"
+            style={{ '--near': index === initial ? 1 : 0 } as CSSProperties}
             draggable={false}
             aria-current={active ? 'page' : undefined}
             /* Déjà dans l'onglet : la page décide (Actus revient
@@ -231,24 +300,11 @@ export default function TabBar() {
               if (pathname === tab.href) window.dispatchEvent(new CustomEvent('hub:tab-again'));
             }}
           >
-            {content(tab)}
+            <span className="ios-tab-icon">{tab.icon}</span>
+            <span className="ios-tab-label">{tab.label}</span>
           </Link>
         );
       })}
-
-      {/* La pilule porte sa propre copie des onglets, calée sur
-          ceux du dessous : c'est elle qui grossit. */}
-      {position >= 0 && (
-        <span className="ios-tab-lens" aria-hidden="true">
-          <span className="ios-tab-lens-row">
-            {TABS.map((tab) => (
-              <span key={tab.href} className="ios-tab">
-                {content(tab)}
-              </span>
-            ))}
-          </span>
-        </span>
-      )}
     </nav>
   );
 }

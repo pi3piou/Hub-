@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import Drawer from './Drawer';
+import Reader from './Reader';
 import { ArticleCard } from './ArticleCards';
 import SearchField from '@/components/SearchField';
 import Dropdown, { DropdownDivider, DropdownItem } from '@/components/Dropdown';
 import { loadCache, saveEntry } from '@/lib/techfeed/articleCache';
 import { composeBlocks, fetchOneSource, loadListCache, mergeArticles, saveListCache } from '@/lib/techfeed/list';
 import {
-  loadRead, saveRead, loadSources, applySourceColors, slug,
+  loadRead, saveRead, loadSources, applySourceColors,
   loadHiddenSources, saveHiddenSources, applyFontSize, loadFontSize,
 } from '@/lib/techfeed/prefs';
 
@@ -30,6 +31,10 @@ const REFRESH_MIN_INTERVAL = 60 * 1000;
 /* Sans accents ni majuscules : « energie » trouve « Énergie ». */
 function fold(text) {
   return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function articleURL(article) {
+  return '/tech?article=' + encodeURIComponent(article.link);
 }
 
 export default function FeedList() {
@@ -60,64 +65,13 @@ export default function FeedList() {
   const [imageCache, setImageCache] = useState({});
   const [readLinks, setReadLinks] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [dragX, setDragX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [navX, setNavX] = useState(0);
-  const [navAnimating, setNavAnimating] = useState(false);
+  /* D'où arrive l'article affiché : 'next', 'previous' ou rien. */
+  const [direction, setDirection] = useState(null);
 
-  /*
-   * Le bandeau du haut n'est plus la en permanence.
-   *
-   * Il flottait sans fond au-dessus du contenu, si bien que le
-   * titre de l'article et le nom de la source se superposaient
-   * en une bouillie illisible. Plutot que de lui coller un fond
-   * opaque qui mangerait une bande d'ecran a demeure, on le
-   * fait apparaitre seulement quand il sert :
-   *
-   *   - dans la liste, le nom de l'app n'a d'interet qu'en haut
-   *     de page. Il s'efface des qu'on defile.
-   *   - dans un article, c'est l'inverse : il ne prend le
-   *     relais qu'une fois le vrai titre sorti de l'ecran.
-   *
-   * Meme mecanisme que la fiche d'anime, avec un seuil de
-   * retour plus bas que celui d'aller pour eviter le
-   * clignotement quand on s'arrete pile dessus.
-   */
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    let ticking = false;
-
-    const update = () => {
-      ticking = false;
-
-      const y =
-        window.scrollY || document.documentElement.scrollTop || 0;
-
-      setScrolled((prev) => {
-        if (y > 64 && !prev) return true;
-        if (y < 28 && prev) return false;
-        return prev;
-      });
-    };
-
-    const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(update);
-    };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    update();
-
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const touchStartX = useRef(null);
-  const touchStartY = useRef(null);
   const pullStartY = useRef(null);
   const storedCache = useRef({});
-  const inFlight = useRef(new Set());
+  /* lien → requête en cours, pour ne jamais la lancer deux fois. */
+  const inFlight = useRef(new Map());
   const queue = useRef([]);
   const running = useRef(0);
   const ready = useRef(false);
@@ -125,10 +79,14 @@ export default function FeedList() {
   const refreshingRef = useRef(false);
   const articlesRef = useRef([]);
   const pendingRef = useRef([]);
-  const swipeMode = useRef(null);
-  const animating = useRef(false);
   const visibleRef = useRef([]);
-  const indexRef = useRef(-1);
+  /* Ordre de lecture, figé à l'ouverture : des articles qui
+     arrivent entre-temps ne décalent pas le suivant. */
+  const [reading, setReading] = useState([]);
+  const selectedRef = useRef(null);
+  /* L'article ouvert a sa propre étape dans l'historique : le
+     balayage « retour » d'iOS ramène donc à la liste. */
+  const pushed = useRef(false);
   /* Où en était la liste quand l'article s'est ouvert. */
   const listPlace = useRef(null);
   const cameFromHome = useRef(false);
@@ -168,6 +126,7 @@ export default function FeedList() {
 
       if (found) {
         cameFromHome.current = true;
+        setReading(cached);
         setSelected(found);
         markRead(found);
       }
@@ -254,29 +213,87 @@ export default function FeedList() {
 
   function openArticle(article) {
     listPlace.current = { link: article.link, y: window.scrollY };
+    pushed.current = true;
+    /* On replace la liste nous-mêmes au retour : le navigateur la
+       remettrait à l'ancien endroit. */
+    window.history.scrollRestoration = 'manual';
+    window.history.pushState(null, '', articleURL(article));
+    setReading(visibleRef.current);
+    setDirection(null);
     setSelected(article);
     scrollTop();
     markRead(article);
   }
 
   function closeArticle() {
-    /* Ouvert depuis l'accueil : on y retourne. */
-    if (cameFromHome.current && window.history.length > 1) {
-      cameFromHome.current = false;
+    /* Retour à l'étape d'avant : la liste, ou l'accueil si
+       l'article a été ouvert de là. */
+    if (pushed.current || (cameFromHome.current && window.history.length > 1)) {
       window.history.back();
       return;
     }
 
+    window.history.replaceState(null, '', '/tech');
     showList();
   }
 
   function showList() {
-    if (listPlace.current && selected) listPlace.current.last = selected.link;
+    if (listPlace.current && selectedRef.current) listPlace.current.last = selectedRef.current.link;
+    pushed.current = false;
+    cameFromHome.current = false;
     setSelected(null);
-    setNavX(0);
-    setNavAnimating(false);
-    animating.current = false;
   }
+
+  /* Article suivant (1) ou précédent (-1). */
+  function step(delta) {
+    const at = reading.findIndex((a) => a.link === selectedRef.current?.link);
+    const target = at < 0 ? null : reading[at + delta];
+    if (!target) return;
+
+    window.history.replaceState(null, '', articleURL(target));
+    setDirection(delta > 0 ? 'next' : 'previous');
+    setSelected(target);
+    markRead(target);
+  }
+
+  /* Un article passé en revue commence en haut, avant d'être
+     peint. */
+  useIsoLayoutEffect(() => {
+    if (selected) window.scrollTo(0, 0);
+  }, [selected]);
+
+  /* Retour ou avance dans l'historique (geste d'iOS, touche
+     « retour »). */
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname !== '/tech') return;
+      const asked = new URLSearchParams(window.location.search).get('article');
+
+      if (!asked) {
+        if (selectedRef.current) showList();
+        return;
+      }
+      if (selectedRef.current?.link === asked) return;
+
+      const found = articlesRef.current.find((a) => a.link === asked);
+      if (!found) return;
+      listPlace.current = { link: found.link, y: window.scrollY };
+      pushed.current = true;
+      setReading(visibleRef.current);
+      setDirection(null);
+      setSelected(found);
+    };
+
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  /* Le lecteur ne se redessine que si SON contenu change, pas à
+     chaque rendu de la liste : ses actions sont donc fixes. */
+  const readerActions = useRef({});
+  readerActions.current = { closeArticle, step };
+  const onReaderClose = useCallback(() => readerActions.current.closeArticle(), []);
+  const onReaderStep = useCallback((delta) => readerActions.current.step(delta), []);
 
   /*
    * En sortant d'un article, la liste retrouve sa place. Si on
@@ -288,6 +305,7 @@ export default function FeedList() {
     const place = listPlace.current;
     if (selected || !place) return;
     listPlace.current = null;
+    window.history.scrollRestoration = 'auto';
 
     const card =
       place.last !== place.link
@@ -298,47 +316,16 @@ export default function FeedList() {
     else window.scrollTo(0, place.y);
   }, [selected]);
 
-  /* Toucher « Actus » alors qu'on y est déjà : retour à la
-     liste, ou en haut de la liste. */
+  /* Toucher « Actus » alors qu'on y est déjà : en haut de la
+     liste. */
   useEffect(() => {
     const onTabAgain = () => {
-      if (selected) {
-        cameFromHome.current = false;
-        window.history.replaceState(window.history.state, '', '/tech');
-        showList();
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      if (!selectedRef.current) window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     window.addEventListener('hub:tab-again', onTabAgain);
     return () => window.removeEventListener('hub:tab-again', onTabAgain);
-  }, [selected]);
-
-  function goToArticle(index, dir) {
-    const next = visibleRef.current[index];
-    if (!next) {
-      animating.current = false;
-      setNavAnimating(false);
-      setNavX(0);
-      return;
-    }
-    setNavAnimating(false);
-    setNavX(dir * -(window.innerWidth || 400));
-    setSelected(next);
-    markRead(next);
-    window.scrollTo(0, 0);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setNavAnimating(true);
-        setNavX(0);
-        setTimeout(() => {
-          setNavAnimating(false);
-          animating.current = false;
-        }, 280);
-      });
-    });
-  }
+  }, []);
 
   async function refreshFeed() {
     if (refreshingRef.current) return;
@@ -363,95 +350,6 @@ export default function FeedList() {
        retour dans l'app continuerait d'interroger l'ancienne
        liste. */
   });
-
-  useEffect(() => {
-    if (!selected) return;
-
-    function onStart(e) {
-      if (e.touches.length > 1 || animating.current) return;
-      const t = e.touches[0];
-      touchStartX.current = t.clientX;
-      touchStartY.current = t.clientY;
-      swipeMode.current = t.clientX < 40 ? 'back' : 'nav';
-      setDragging(true);
-      setNavAnimating(false);
-    }
-
-    function onMove(e) {
-      if (touchStartX.current === null || animating.current) return;
-      const t = e.touches[0];
-      const dx = t.clientX - touchStartX.current;
-      const dy = Math.abs(t.clientY - touchStartY.current);
-
-      if (dy > 60 && Math.abs(dx) < dy) {
-        touchStartX.current = null;
-        swipeMode.current = null;
-        setDragging(false);
-        setDragX(0);
-        setNavX(0);
-        return;
-      }
-
-      if (swipeMode.current === 'back') {
-        setDragX(Math.max(dx, 0));
-      } else if (swipeMode.current === 'nav') {
-        const atFirst = indexRef.current <= 0 && dx > 0;
-        const atLast = indexRef.current >= visibleRef.current.length - 1 && dx < 0;
-        setNavX(dx * (atFirst || atLast ? 0.25 : 1));
-      }
-    }
-
-    function onEnd() {
-      if (touchStartX.current === null) return;
-      const width = window.innerWidth || 400;
-      const mode = swipeMode.current;
-      touchStartX.current = null;
-      swipeMode.current = null;
-      setDragging(false);
-
-      if (mode === 'back') {
-        setDragX((current) => {
-          if (current > width * 0.28 || current > 130) {
-            setTimeout(() => {
-              closeArticle();
-              setDragX(0);
-            }, 220);
-            return width;
-          }
-          return 0;
-        });
-        return;
-      }
-
-      setNavAnimating(true);
-      setNavX((current) => {
-        const threshold = Math.min(width * 0.3, 140);
-        const idx = indexRef.current;
-        if (current < -threshold && idx < visibleRef.current.length - 1) {
-          animating.current = true;
-          setTimeout(() => goToArticle(idx + 1, -1), 200);
-          return -width;
-        }
-        if (current > threshold && idx > 0) {
-          animating.current = true;
-          setTimeout(() => goToArticle(idx - 1, 1), 200);
-          return width;
-        }
-        return 0;
-      });
-    }
-
-    window.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
-    window.addEventListener('touchend', onEnd);
-    window.addEventListener('touchcancel', onEnd);
-    return () => {
-      window.removeEventListener('touchstart', onStart);
-      window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
-    };
-  }, [selected]);
 
   function atTop() {
     const y = window.scrollY || document.documentElement.scrollTop || 0;
@@ -599,24 +497,30 @@ export default function FeedList() {
     };
   });
 
-  async function fetchArticleContent(article) {
+  function fetchArticleContent(article) {
     const key = article.link;
-    if (inFlight.current.has(key)) return null;
-    inFlight.current.add(key);
-    try {
-      const res = await fetch('/api/article?url=' + encodeURIComponent(article.link));
-      const data = await res.json();
-      const content = data.content;
-      if (content) {
-        storedCache.current = saveEntry(storedCache.current, key, content, data.image);
-        if (data.image) setImageCache((prev) => ({ ...prev, [key]: data.image }));
+    /* Déjà demandé par le préchargement : on attend SA réponse. */
+    if (inFlight.current.has(key)) return inFlight.current.get(key);
+
+    const request = (async () => {
+      try {
+        const res = await fetch('/api/article?url=' + encodeURIComponent(article.link));
+        const data = await res.json();
+        const content = data.content;
+        if (content) {
+          storedCache.current = saveEntry(storedCache.current, key, content, data.image);
+          if (data.image) setImageCache((prev) => ({ ...prev, [key]: data.image }));
+        }
+        return content;
+      } catch (e) {
+        return null;
+      } finally {
+        inFlight.current.delete(key);
       }
-      return content;
-    } catch (e) {
-      return null;
-    } finally {
-      inFlight.current.delete(key);
-    }
+    })();
+
+    inFlight.current.set(key, request);
+    return request;
   }
 
   function drainQueue() {
@@ -654,7 +558,9 @@ export default function FeedList() {
    * l'image.
    */
 
-  useEffect(() => {
+  /* Avant l'affichage : un article déjà en mémoire s'ouvre
+     directement, sans passer par « chargement ». */
+  useIsoLayoutEffect(() => {
     if (!selected) return;
     const cached = storedCache.current[selected.link];
 
@@ -663,11 +569,18 @@ export default function FeedList() {
       setLoading(false);
       return;
     }
+
+    let active = true;
     setFullContent(null);
     setLoading(true);
-    fetchArticleContent(selected)
-      .then((content) => setFullContent(content))
-      .finally(() => setLoading(false));
+    fetchArticleContent(selected).then((content) => {
+      if (!active) return;
+      setFullContent(content);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [selected]);
 
   async function loadMore() {
@@ -723,62 +636,24 @@ export default function FeedList() {
         ? shownSources.map((s) => s.label || s.name).join(', ')
         : `${shownSources.length} sources sur ${sources.length}`;
 
-  const currentIndex = selected
-    ? visibleArticles.findIndex((a) => a.link === selected.link)
-    : -1;
-
   visibleRef.current = visibleArticles;
-  indexRef.current = currentIndex;
+  selectedRef.current = selected;
 
   if (selected) {
+    const at = reading.findIndex((a) => a.link === selected.link);
+
     return (
-      <>
-        <button className="float-btn" onClick={closeArticle} aria-label="Retour">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-        <h1
-          className={
-            'app-title is-reader' + (scrolled ? ' is-visible' : '')
-          }
-        >
-          {selected.source}
-        </h1>
-
-        <div
-          className={'reader-page' + (dragging ? ' dragging' : '') + (navAnimating ? ' nav-anim' : '')}
-          style={{
-            transform: `translateX(${dragX + navX}px)`,
-            opacity: dragX > 0 ? Math.max(1 - dragX / 700, 0.4) : 1,
-          }}
-        >
-          <div className="reader" style={{ '--tint': `var(--tint-${slug(selected.source)})` }}>
-            <h2 className="reader-title">{selected.title}</h2>
-
-            {loading && (
-              <div style={{ marginTop: 16 }}>
-                <div className="tf-skeleton-line" />
-                <div className="tf-skeleton-line" />
-                <div className="tf-skeleton-line" />
-              </div>
-            )}
-            {!loading && fullContent && (
-              <div className="reader-body reader-full" dangerouslySetInnerHTML={{ __html: fullContent }} />
-            )}
-            {!loading && !fullContent && (
-              <p className="reader-body">{selected.excerpt || "Impossible de charger l'article complet."}</p>
-            )}
-
-            {/* Seulement si le texte n'a pas pu être extrait. */}
-            {!loading && !fullContent && (
-              <a className="source-link" href={selected.link} target="_blank" rel="noopener noreferrer">
-                Voir la page originale ↗
-              </a>
-            )}
-          </div>
-        </div>
-      </>
+      <Reader
+        article={selected}
+        content={fullContent}
+        image={imageCache[selected.link] || null}
+        loading={loading}
+        previous={at > 0 ? reading[at - 1] : null}
+        next={at >= 0 ? reading[at + 1] || null : null}
+        direction={direction}
+        onStep={onReaderStep}
+        onClose={onReaderClose}
+      />
     );
   }
 
