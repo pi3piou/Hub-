@@ -162,6 +162,8 @@ const Blocks = memo(function Blocks({ blocks }) {
     switch (block.type) {
       case 'p':
         return <p key={i} className={i === lede ? 'rd-lede' : undefined}>{block.text}</p>;
+      case 'li':
+        return <p key={i} className="rd-li">{block.text}</p>;
       case 'h':
         return <h3 key={i}>{block.text}</h3>;
       case 'quote':

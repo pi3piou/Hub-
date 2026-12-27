@@ -146,6 +146,47 @@ function attr(value) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+/* Listes qui servent à naviguer sur le site, pas à lire. */
+const NAV_LIST = /menu|nav|breadcrumb|share|social|tags?\b|related|toc|sommaire|summary__|pagination|author|comment|meta|footer|slider|carousel/i;
+
+/*
+ * Listes à puces de l'article. Chaque puce devient un paragraphe
+ * « • texte » : l'app et le site l'affichent sans rien changer.
+ * Une liste faite surtout de liens est un menu ou un « à lire
+ * aussi » : on la laisse de côté.
+ */
+function findLists(html) {
+  const lists = [];
+  const listRe = /<(ul|ol)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  let m;
+  while ((m = listRe.exec(html))) {
+    if (NAV_LIST.test(m[2])) continue;
+    const inner = m[3];
+    const bodyAt = m.index + m[0].indexOf('>') + 1;
+    const items = [];
+    for (const li of inner.matchAll(/<li\b[^>]*>([\s\S]*?)(?=<\/li>|<li\b|<ul\b|<ol\b|$)/gi)) {
+      let text = stripTags(li[1].replace(/<br\s*\/?>/gi, ' '));
+      if (text.length < 3 || isStopText(text) || isNavJunk(text) || isConsentBlock(text)) continue;
+      // Encart de prix d'un comparateur.
+      if (/voir l['’]offre|meilleur prix/i.test(text)) continue;
+      // Les apps d'avant la 2.2 écartent les textes courts sans point
+      // final : `data-dot` signale aux suivantes un point à retirer.
+      const dot = text.length <= 30 && !text.endsWith('.');
+      if (dot) text += '.';
+      items.push({ idx: bodyAt + li.index, text: `• ${text}`, dot });
+    }
+    if (items.length === 0) continue;
+
+    const total = stripTags(inner).length;
+    let linked = 0;
+    for (const a of inner.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) linked += stripTags(a[2]).length;
+    if (linked > total * 0.6) continue;
+
+    lists.push({ idx: m.index, end: m.index + m[0].length, items });
+  }
+  return lists;
+}
+
 function buildContent(html, baseUrl) {
   let m;
 
@@ -169,6 +210,9 @@ function buildContent(html, baseUrl) {
   }
   const insideQuote = (idx) => quotes.some((q) => q.kept && idx > q.idx && idx < q.end);
 
+  const lists = findLists(html);
+  const insideList = (idx) => lists.some((l) => idx > l.idx && idx < l.end);
+
   const paragraphs = [];
   let cutAt = html.length;
   // `(?=[\s>])` : sans lui, <picture> passait pour un <p> et avalait
@@ -178,7 +222,14 @@ function buildContent(html, baseUrl) {
     const text = stripTags(m[1]);
     if (isStopText(text)) { if (m.index < cutAt) cutAt = m.index; continue; }
     if (isNavJunk(text) || isConsentBlock(text)) continue;
-    if (text.length > 40 && !insideQuote(m.index)) paragraphs.push({ idx: m.index, text });
+    if (text.length > 40 && !insideQuote(m.index) && !insideList(m.index)) paragraphs.push({ idx: m.index, text });
+  }
+
+  // Chapô de Numerama : un <div>, pas un <p>.
+  const chapo = html.match(/<div[^>]+class=["'][^"']*\barticle-excerpt\b[^"']*["'][^>]*>\s*<div[^>]*>([\s\S]*?)<\/div>/i);
+  if (chapo && !/<p[\s>]/i.test(chapo[1])) {
+    const text = stripTags(chapo[1]);
+    if (text.length > 40) paragraphs.unshift({ idx: chapo.index, text });
   }
 
   if (paragraphs.length === 0) return '';
@@ -193,6 +244,12 @@ function buildContent(html, baseUrl) {
   };
 
   for (const p of paragraphs) push(p.idx, 'p', p.text);
+
+  // Avant le premier paragraphe, ce sont les menus du site.
+  for (const list of lists) {
+    if (list.idx < paragraphs[0].idx) continue;
+    for (const li of list.items) if (!insideQuote(li.idx)) push(li.idx, li.dot ? 'li' : 'p', li.text);
+  }
 
   const hRe = /<h([2-4])[^>]*>([\s\S]*?)<\/h\1>/gi;
   while ((m = hRe.exec(html))) {
@@ -258,6 +315,7 @@ function buildContent(html, baseUrl) {
     previous = item.type;
     if (item.type === 'h') out += `<h3>${item.value}</h3>`;
     else if (item.type === 'p') out += `<p>${item.value}</p>`;
+    else if (item.type === 'li') out += `<p data-dot>${item.value}</p>`;
     else if (item.type === 'img') out += `<img src="${item.value}" loading="lazy" alt="" />`;
     else if (item.type === 'caption') { if (underMedia) out += `<figcaption>${item.value}</figcaption>`; }
     else if (item.type === 'video') out += `<div class="video-embed"><iframe src="${attr(item.value)}" allowfullscreen loading="lazy"></iframe></div>`;
