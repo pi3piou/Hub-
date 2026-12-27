@@ -152,7 +152,10 @@ export default function FeedList() {
     const fresh = incoming.filter((a) => a.link && !known.has(a.link));
 
     if (mergeNow || articlesRef.current.length === 0) {
-      setArticles((prev) => mergeArticles(prev, fresh));
+      /* Avec ceux qui attendaient derrière la pastille. */
+      const waiting = pendingRef.current;
+      setPending([]);
+      setArticles((prev) => mergeArticles(prev, [...waiting, ...fresh]));
     } else if (fresh.length > 0) {
       setPending((prev) => [...prev, ...fresh]);
     }
@@ -327,11 +330,17 @@ export default function FeedList() {
     return () => window.removeEventListener('hub:tab-again', onTabAgain);
   }, []);
 
-  async function refreshFeed() {
+  /*
+   * Liste tirée au doigt : les nouveautés entrent tout de suite
+   * dans la liste, comme dans l'app. Au retour dans l'app, elles
+   * attendent derrière la pastille, pour ne pas déplacer ce
+   * qu'on est en train de lire.
+   */
+  async function refreshFeed(pulled = false) {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
     setRefreshing(true);
-    await fetchAllSources(sources, false);
+    await fetchAllSources(sources, pulled);
     refreshingRef.current = false;
     setRefreshing(false);
   }
@@ -393,12 +402,18 @@ export default function FeedList() {
 
     if (!zone) return;
 
-    const setPull = (value) => {
+    /* Sous le doigt, la liste suit sans délai ; au relâchement,
+       elle remonte en douceur (transition de la feuille de style). */
+    const setPull = (value, released = false) => {
       pullDistanceRef.current = value;
 
       const indicator = indicatorRef.current;
       const spinner = spinnerRef.current;
       const feed = feedRef.current;
+      const transition = released ? '' : 'none';
+
+      if (indicator) indicator.style.transition = transition;
+      if (feed) feed.style.transition = transition;
 
       if (indicator) {
         indicator.style.height = Math.max(value, 0) + 'px';
@@ -422,7 +437,7 @@ export default function FeedList() {
 
       if (feed) {
         feed.style.transform =
-          'translateY(' + value * 0.3 + 'px)';
+          value > 0 ? 'translateY(' + value * 0.3 + 'px)' : '';
       }
     };
 
@@ -476,12 +491,20 @@ export default function FeedList() {
     }
 
     function onEnd() {
-      if (pullDistanceRef.current >= PULL_THRESHOLD) {
-        refreshFeed();
+      if (pullStartY.current === null && pullDistanceRef.current === 0) return;
+
+      const pulled = pullDistanceRef.current >= PULL_THRESHOLD;
+
+      setPull(0, true);
+      pullStartY.current = null;
+
+      /* La roue reste ouverte tant que ça charge. */
+      if (refreshingRef.current && indicatorRef.current) {
+        indicatorRef.current.style.height = '44px';
+        indicatorRef.current.style.opacity = '1';
       }
 
-      setPull(0);
-      pullStartY.current = null;
+      if (pulled) refreshFeed(true);
     }
 
     zone.addEventListener('touchstart', onStart, { passive: true });

@@ -6749,6 +6749,11 @@ body {
   gap: 12px;
 }
 
+/* Retour en place après avoir tiré pour rafraîchir. */
+.news-feed {
+  transition: transform 0.25s ease;
+}
+
 .news-feed .ios-section-title:not(:first-child) {
   padding-top: 18px;
 }
