@@ -26,6 +26,8 @@ import {
   SeasonEntry,
 } from '@/lib/animeCache';
 
+import Dropdown, { DropdownDivider, DropdownItem } from '@/components/Dropdown';
+
 import {
   clearSeason,
   getWatchKey,
@@ -61,12 +63,7 @@ interface SeasonProgress {
 }
 
 const SYNOPSIS_LIMIT = 260;
-const LONG_PRESS = 550;
 const WATCH_DELAY = 60000;
-
-/* Distance de défilement au-delà de laquelle l'affiche
-   plein écran cède la place au titre compact en haut. */
-const COMPACT_THRESHOLD = 220;
 
 function readFavorites(): FavoriteItem[] {
   try {
@@ -252,30 +249,16 @@ function AnimeInfoPageContent({
   const [expanded, setExpanded] = useState(false);
   const [showAlt, setShowAlt] = useState(false);
 
-  /* Appui long sur une ligne du menu de saison */
-  const [markingSeason, setMarkingSeason] =
-    useState<number | null>(null);
-
-  const pressTimer = useRef<number | null>(null);
-  const longPressed = useRef(false);
-
   /*
    * =======================================================
-   * SAISON ACTIVE — une seule à la fois, choisie via le
-   * petit menu déroulant "Saison X ›", comme sur Apple TV+.
-   * Jamais de liste de cartes empilées : la fiche montre
-   * toujours exactement une saison, ses épisodes en dessous.
+   * SAISON ACTIVE — une seule à la fois, choisie dans le
+   * menu déroulant : la fiche montre toujours exactement une
+   * saison, ses épisodes en dessous.
    * =======================================================
    */
 
   const [activeSeason, setActiveSeason] =
     useState<number | null>(null);
-
-  const [seasonMenuOpen, setSeasonMenuOpen] =
-    useState(false);
-
-  const seasonPickerRef =
-    useRef<HTMLDivElement | null>(null);
 
   const [lang, setLang] =
     useState<'vostfr' | 'vf'>('vostfr');
@@ -292,10 +275,13 @@ function AnimeInfoPageContent({
   const [watched, setWatched] =
     useState<number[]>([]);
 
-  const episodePressTimer = useRef<number | null>(
-    null
-  );
-  const episodeLongPressed = useRef(false);
+  /* Épisodes déjà vus du début : repliés en une ligne. */
+  const [showsWatched, setShowsWatched] = useState(false);
+
+  /* Épisode qu'on vient de cocher en laissant des trous avant
+     lui : on propose de cocher aussi les précédents. */
+  const [gapBefore, setGapBefore] =
+    useState<number | null>(null);
 
   /*
    * =======================================================
@@ -312,9 +298,6 @@ function AnimeInfoPageContent({
   const playerSectionRef =
     useRef<HTMLDivElement | null>(null);
 
-  const episodeRailRef =
-    useRef<HTMLDivElement | null>(null);
-
   /*
    * =======================================================
    * AFFICHE PLEIN ÉCRAN — léger effet de parallaxe (l'image
@@ -329,6 +312,9 @@ function AnimeInfoPageContent({
   const heroFrameRef = useRef<HTMLDivElement | null>(
     null
   );
+
+  const heroTitleRef =
+    useRef<HTMLHeadingElement | null>(null);
 
   const [isCompact, setIsCompact] = useState(false);
 
@@ -347,15 +333,18 @@ function AnimeInfoPageContent({
         frame.style.transform = `translateY(${-shift}px)`;
       }
 
-      setIsCompact((prev) => {
-        if (y > COMPACT_THRESHOLD && !prev) return true;
+      /* Le titre compact prend le relais quand le grand est
+         sorti de l'écran, jamais les deux à la fois. L'écart
+         évite un clignotement quand on s'arrête pile dessus. */
+      const bottom =
+        heroTitleRef.current?.getBoundingClientRect()
+          .bottom ?? 0;
 
-        if (y < COMPACT_THRESHOLD - 40 && prev) {
-          return false;
-        }
-
-        return prev;
-      });
+      setIsCompact((prev) =>
+        heroTitleRef.current
+          ? bottom < (prev ? 30 : 10)
+          : false
+      );
     };
 
     const handleScroll = () => {
@@ -660,145 +649,7 @@ function AnimeInfoPageContent({
     firstSeason,
   ]);
 
-  /*
-   * =======================================================
-   * MARQUAGE MANUEL D'UNE SAISON
-   *
-   * Ordre de résolution du total :
-   *   1. déjà connu localement (progression existante)
-   *   2. TMDB, si son découpage en saisons correspond
-   *      exactement à celui d'Anime-Sama
-   *   3. AniList, si la série ne fait qu'une saison
-   *   4. en dernier recours, chargement du episodes.js
-   *      réel de cette saison
-   * =======================================================
-   */
-
-  const resolveSeasonTotal = async (
-    seasonNumber: number
-  ): Promise<number | null> => {
-    const existing = progress.get(seasonNumber);
-
-    if (existing?.total) {
-      return existing.total;
-    }
-
-    const tmdb = getCachedTMDB(slug);
-
-    if (tmdb?.matched && tmdb.seasons) {
-      const match = tmdb.seasons.find(
-        (season) =>
-          season.seasonNumber === seasonNumber
-      );
-
-      if (match?.episodeCount) {
-        return match.episodeCount;
-      }
-    }
-
-    const isSingleSeason =
-      (info?.seasons?.length || 0) <= 1;
-
-    if (isSingleSeason) {
-      const anilist = getCachedAniList(slug);
-
-      if (anilist?.matched && anilist.episodes) {
-        return anilist.episodes;
-      }
-    }
-
-    try {
-      const data = await loadEpisodes(
-        slug,
-        seasonNumber,
-        'vostfr'
-      );
-
-      const total =
-        data.players[data.defaultPlayerIndex]
-          ?.urls.length || data.totalEpisodes;
-
-      return total || null;
-    } catch {
-      return null;
-    }
-  };
-
-  const markSeasonAsWatched = async (
-    seasonNumber: number
-  ) => {
-    setMarkingSeason(seasonNumber);
-
-    try {
-      const total = await resolveSeasonTotal(
-        seasonNumber
-      );
-
-      if (!total) {
-        window.alert(
-          'Nombre d’épisodes introuvable pour cette partie.'
-        );
-
-        return;
-      }
-
-      const confirmed = window.confirm(
-        `Marquer les ${total} épisodes de cette partie comme vus ?`
-      );
-
-      if (!confirmed) return;
-
-      markEpisodesUpTo(
-        slug,
-        seasonNumber,
-        'vostfr',
-        total - 1,
-        total
-      );
-
-      setProgress(readMergedProgress(slug));
-
-      if (activeSeason === seasonNumber) {
-        setWatched(
-          readWatched(slug, seasonNumber, lang)
-        );
-      }
-    } finally {
-      setMarkingSeason(null);
-    }
-  };
-
-  /*
-   * =======================================================
-   * APPUI LONG — LIGNE DU MENU DE SAISON
-   * =======================================================
-   */
-
-  const startPress = (seasonNumber: number) => {
-    longPressed.current = false;
-
-    pressTimer.current = window.setTimeout(() => {
-      longPressed.current = true;
-
-      markSeasonAsWatched(seasonNumber);
-    }, LONG_PRESS);
-  };
-
-  const cancelPress = () => {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  };
-
   const selectSeason = (seasonNumber: number) => {
-    if (longPressed.current) {
-      longPressed.current = false;
-      return;
-    }
-
-    setSeasonMenuOpen(false);
-
     if (activeSeason === seasonNumber) return;
 
     const initialLang =
@@ -813,45 +664,6 @@ function AnimeInfoPageContent({
        il faut choisir un épisode de cette saison-ci. */
     setSelectedEpisode(null);
   };
-
-  /* Ferme le menu de saison au clic extérieur ou à Échap */
-  useEffect(() => {
-    if (!seasonMenuOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        seasonPickerRef.current &&
-        !seasonPickerRef.current.contains(
-          event.target as Node
-        )
-      ) {
-        setSeasonMenuOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setSeasonMenuOpen(false);
-      }
-    };
-
-    window.addEventListener(
-      'pointerdown',
-      handlePointerDown
-    );
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener(
-        'pointerdown',
-        handlePointerDown
-      );
-      window.removeEventListener(
-        'keydown',
-        handleKeyDown
-      );
-    };
-  }, [seasonMenuOpen]);
 
   /*
    * =======================================================
@@ -919,6 +731,9 @@ function AnimeInfoPageContent({
 
   /* Épisodes déjà vus, pour la saison/langue active */
   useEffect(() => {
+    setShowsWatched(false);
+    setGapBefore(null);
+
     if (activeSeason === null) {
       setWatched([]);
       return;
@@ -959,6 +774,22 @@ function AnimeInfoPageContent({
       ? name
       : `Épisode ${index + 1}`;
   };
+
+  /* Le premier épisode pas encore vu : tout ce qui précède
+     se replie, sauf si on en regarde un. */
+  let nextEpisode = 0;
+
+  while (
+    nextEpisode < episodeCount &&
+    watched.includes(nextEpisode)
+  ) {
+    nextEpisode += 1;
+  }
+
+  const isUnfolded =
+    showsWatched ||
+    (selectedEpisode !== null &&
+      selectedEpisode < nextEpisode);
 
   const currentEpisodes = useMemo(() => {
     if (!data?.players?.[playerIndex]) return [];
@@ -1041,11 +872,6 @@ function AnimeInfoPageContent({
    */
 
   const openEpisode = (episodeIndex: number) => {
-    if (episodeLongPressed.current) {
-      episodeLongPressed.current = false;
-      return;
-    }
-
     if (activeSeason === null) return;
     if (episodeIndex < 0 || episodeIndex >= episodeCount) {
       return;
@@ -1142,83 +968,104 @@ function AnimeInfoPageContent({
 
   /*
    * =======================================================
-   * RAIL SYNCHRONISÉ AVEC LE LECTEUR — quand on arrive de
-   * "Reprendre la lecture", ou qu'on passe à l'épisode
-   * suivant/précédent, la carte correspondante vient se
-   * centrer dans le rail. Sans ça on lisait l'épisode 12
-   * pendant que le rail montrait toujours le 1, et il
-   * fallait le chercher à la main.
-   *
-   * `episodeCount` fait partie des dépendances : au premier
-   * rendu la liste n'est pas encore chargée, le rail n'existe
-   * pas, et l'effet doit rejouer une fois les cartes là.
+   * COCHER / DÉCOCHER À LA MAIN
    * =======================================================
    */
-
-  useEffect(() => {
-    if (selectedEpisode === null) return;
-    if (episodeCount === 0) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      const rail = episodeRailRef.current;
-
-      if (!rail) return;
-
-      const card = rail.children[
-        selectedEpisode
-      ] as HTMLElement | undefined;
-
-      if (!card) return;
-
-      const target =
-        card.offsetLeft -
-        (rail.clientWidth - card.offsetWidth) / 2;
-
-      rail.scrollTo({
-        left: Math.max(0, target),
-        behavior: 'smooth',
-      });
-    });
-
-    return () =>
-      window.cancelAnimationFrame(frame);
-  }, [selectedEpisode, episodeCount]);
 
   /*
-   * =======================================================
-   * MARQUAGE DEPUIS LE RAIL D'ÉPISODES
-   * =======================================================
+   * Des épisodes cochés à la main au-delà de la reprise : elle
+   * avance avec eux. Sinon le bouton proposerait l'épisode 5
+   * alors que neuf sont vus.
    */
+
+  const moveResume = (seen: number[]) => {
+    if (
+      !continueItem ||
+      continueItem.season !== activeSeason ||
+      continueItem.lang !== lang ||
+      !seen.includes(continueItem.episode)
+    ) {
+      return;
+    }
+
+    let last = continueItem.episode;
+
+    while (seen.includes(last + 1)) last += 1;
+
+    if (last !== continueItem.episode) saveContinue(last);
+  };
+
+  const applyWatched = (next: number[]) => {
+    setWatched(next);
+    setProgress(readMergedProgress(slug));
+    moveResume(next);
+  };
+
+  const toggleEpisode = (episodeIndex: number) => {
+    if (activeSeason === null || episodeCount === 0) {
+      return;
+    }
+
+    const isWatched = watched.includes(episodeIndex);
+
+    const next = isWatched
+      ? watched.filter((index) => index !== episodeIndex)
+      : [...watched, episodeIndex].sort((a, b) => a - b);
+
+    if (next.length === 0) {
+      clearSeason(slug, activeSeason, lang);
+    } else {
+      try {
+        localStorage.setItem(
+          getWatchKey(slug, activeSeason, lang),
+          JSON.stringify(next)
+        );
+      } catch {
+        // localStorage indisponible
+      }
+
+      writeSeasonProgress(slug, lang, {
+        season: activeSeason,
+        watched: next.length,
+        total: episodeCount,
+        lastEpisode: isWatched
+          ? next[next.length - 1]
+          : episodeIndex,
+        updatedAt: Date.now(),
+      });
+    }
+
+    const hasGap =
+      !isWatched &&
+      next.indexOf(episodeIndex) < episodeIndex;
+
+    setGapBefore(hasGap ? episodeIndex : null);
+    applyWatched(next);
+  };
 
   const markUpTo = (episodeIndex: number) => {
     if (activeSeason === null || episodeCount === 0) {
       return;
     }
 
-    const confirmed = window.confirm(
-      `Marquer les épisodes 1 à ${
-        episodeIndex + 1
-      } comme vus ?`
+    setGapBefore(null);
+    applyWatched(
+      markEpisodesUpTo(
+        slug,
+        activeSeason,
+        lang,
+        episodeIndex,
+        episodeCount
+      )
     );
-
-    if (!confirmed) return;
-
-    const next = markEpisodesUpTo(
-      slug,
-      activeSeason,
-      lang,
-      episodeIndex,
-      episodeCount
-    );
-
-    setWatched(next);
-    setProgress(readMergedProgress(slug));
   };
 
   const toggleWholeActiveSeason = () => {
     if (activeSeason === null || episodeCount === 0) {
       return;
     }
+
+    setGapBefore(null);
 
     const isComplete =
       watched.length >= episodeCount;
@@ -1256,40 +1103,8 @@ function AnimeInfoPageContent({
       episodeCount
     );
 
-    setWatched(next);
-    setProgress(readMergedProgress(slug));
+    applyWatched(next);
   };
-
-  const startEpisodePress = (
-    episodeIndex: number
-  ) => {
-    episodeLongPressed.current = false;
-
-    episodePressTimer.current = window.setTimeout(
-      () => {
-        episodeLongPressed.current = true;
-
-        markUpTo(episodeIndex);
-      },
-      LONG_PRESS
-    );
-  };
-
-  const cancelEpisodePress = () => {
-    if (episodePressTimer.current !== null) {
-      window.clearTimeout(
-        episodePressTimer.current
-      );
-      episodePressTimer.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      cancelPress();
-      cancelEpisodePress();
-    };
-  }, []);
 
   /*
    * =======================================================
@@ -1496,7 +1311,7 @@ function AnimeInfoPageContent({
 
         <div className="hero-banner-content">
 
-          <h1>{title}</h1>
+          <h1 ref={heroTitleRef}>{title}</h1>
 
           {info.altTitles?.length > 0 && (
             <div className="alt-titles">
@@ -1647,184 +1462,96 @@ function AnimeInfoPageContent({
       )}
 
       {/* ===================================================
-          SAISON ACTIVE — petit sélecteur "Saison X ›" qui
-          ouvre un menu déroulant, puis langue, lecteur et
-          rail d'épisodes de la saison choisie
+          ÉPISODES — un titre, des menus déroulants pour la
+          saison et la langue, le lecteur, puis UNE carte avec
+          une ligne par épisode, comme dans l'app iOS.
           =================================================== */}
 
-      <section className="section">
+      <section className="episodes">
 
-        <div
-          className="season-picker"
-          ref={seasonPickerRef}
-        >
+        <div className="ios-section-head">
+          <h2 className="ios-section-title">Épisodes</h2>
+          {episodeCount > 0 && (
+            <span>
+              {watched.length} sur {episodeCount} vus
+            </span>
+          )}
+        </div>
 
-          <button
-            type="button"
-            className="season-picker-trigger"
-            onClick={() =>
-              setSeasonMenuOpen((open) => !open)
-            }
-          >
-            {activeEntry?.label ||
+        <div className="dd-row">
+
+          <Dropdown
+            title={
+              activeEntry?.label ||
               (activeSeason
                 ? `Saison ${activeSeason}`
-                : 'Saisons')}
-
-            <span className="season-chevron">
-              ›
-            </span>
-
-          </button>
-
-          <div
-            className={`season-menu ${
-              seasonMenuOpen ? 'is-open' : ''
-            }`}
+                : 'Saisons')
+            }
+            label="Saison"
           >
-
             {seasonGroups.map((group) => (
-              <div
-                key={group.key}
-                className="season-menu-group"
-              >
+              <div key={group.key}>
 
-                {/* Le titre de famille n'apparaît que s'il
-                    y a plus d'une famille : sur une série
-                    sans film ni hors-série, écrire
-                    « Saisons » au-dessus d'une liste de
-                    saisons n'apprendrait rien. */}
+                {/* Le nom de la famille n'apparaît que s'il y
+                    en a plusieurs. */}
 
                 {seasonGroups.length > 1 && (
-                  <span className="season-menu-group-title">
-                    {group.title}
-                  </span>
+                  <DropdownDivider title={group.title} />
                 )}
 
                 {group.items.map((entry) => {
-
-                  const item = progress.get(
-                    entry.number
-                  );
-
-                  const watchedCount =
-                    item?.watched || 0;
-
-                  const totalCount = item?.total || 0;
-
-                  const isDone =
-                    totalCount > 0 &&
-                    watchedCount >= totalCount;
-
-                  const isMarking =
-                    markingSeason === entry.number;
-
-                  const isActive =
-                    activeSeason === entry.number;
+                  const item = progress.get(entry.number);
 
                   return (
-                    <button
+                    <DropdownItem
                       key={entry.number}
-                      type="button"
-                      className={`season-menu-row ${
-                        isActive ? 'is-active' : ''
-                      }`}
-                      onMouseEnter={() =>
-                        prefetchEpisodes(
-                          slug,
-                          entry.number
-                        )
-                      }
-                      onPointerDown={() =>
-                        startPress(entry.number)
-                      }
-                      onPointerUp={cancelPress}
-                      onPointerLeave={cancelPress}
-                      onPointerCancel={cancelPress}
-                      onContextMenu={(event) =>
-                        event.preventDefault()
-                      }
-                      onClick={() =>
+                      checked={activeSeason === entry.number}
+                      onSelect={() =>
                         selectSeason(entry.number)
                       }
                     >
-
-                      <span className="season-menu-row-label">
-
-                        <strong>{entry.label}</strong>
-
-                        <span>
-                          {totalCount > 0
-                            ? `${watchedCount} / ${totalCount} épisodes`
-                            : group.key === 'season'
-                              ? 'Non commencée'
-                              : 'Non commencé'}
-                        </span>
-
-                      </span>
-
-                      <span className="season-menu-row-icons">
-
-                        {isMarking ? (
-                          <span className="loader" />
-                        ) : (
-                          isDone && (
-                            <span className="season-done">
-                              ✓
-                            </span>
-                          )
-                        )}
-
-                      </span>
-
-                    </button>
+                      {entry.label}
+                      {item && item.total > 0
+                        ? ` (${item.watched}/${item.total})`
+                        : ''}
+                    </DropdownItem>
                   );
                 })}
 
               </div>
             ))}
 
-          </div>
+            <DropdownDivider />
 
-        </div>
+            <DropdownItem
+              disabled={episodeCount === 0}
+              onSelect={toggleWholeActiveSeason}
+            >
+              {episodeCount > 0 &&
+              watched.length >= episodeCount
+                ? 'Tout décocher…'
+                : 'Tout marquer comme vu…'}
+            </DropdownItem>
+          </Dropdown>
 
-        <div className="season-panel-head">
-
-          <div className="segmented">
-
-            {data?.hasVOSTFR !== false && (
-              <button
-                className={
-                  lang === 'vostfr' ? 'selected' : ''
-                }
-                onClick={() => setLang('vostfr')}
+          {data?.hasVF && data.hasVOSTFR !== false && (
+            <Dropdown
+              title={lang === 'vf' ? 'VF' : 'VOSTFR'}
+              label="Langue"
+            >
+              <DropdownItem
+                checked={lang === 'vostfr'}
+                onSelect={() => setLang('vostfr')}
               >
                 VOSTFR
-              </button>
-            )}
-
-            {data?.hasVF && (
-              <button
-                className={
-                  lang === 'vf' ? 'selected' : ''
-                }
-                onClick={() => setLang('vf')}
+              </DropdownItem>
+              <DropdownItem
+                checked={lang === 'vf'}
+                onSelect={() => setLang('vf')}
               >
                 VF
-              </button>
-            )}
-
-          </div>
-
-          {episodeCount > 0 && (
-            <button
-              className="mark-button"
-              onClick={toggleWholeActiveSeason}
-            >
-              {watched.length >= episodeCount
-                ? 'Tout décocher'
-                : 'Tout marquer'}
-            </button>
+              </DropdownItem>
+            </Dropdown>
           )}
 
         </div>
@@ -1974,86 +1701,114 @@ function AnimeInfoPageContent({
             </div>
           )}
 
-          <p className="episode-hint">
-            Appui long sur un épisode pour marquer
-            tous les précédents comme vus.
-          </p>
-
           {episodesLoading && episodeCount === 0 ? (
-            <div className="loading-row">
+            /* Haut : la page ne remonte pas pendant qu'on
+               change de saison. */
+            <div className="episodes-loading">
               <span className="loader" />
-              <span>Chargement…</span>
             </div>
           ) : episodeCount > 0 ? (
-            <div className="ep-rail" ref={episodeRailRef}>
+            <div className="list-card">
 
-              {Array.from({
-                length: episodeCount,
-              }).map((_, index) => {
+              {nextEpisode > 0 && (
+                <button
+                  type="button"
+                  className={`fold-row ${
+                    isUnfolded ? 'is-open' : ''
+                  }`}
+                  aria-expanded={isUnfolded}
+                  onClick={() =>
+                    setShowsWatched(!isUnfolded)
+                  }
+                >
+                  <span>
+                    {nextEpisode === 1
+                      ? '1 épisode vu'
+                      : `${nextEpisode} épisodes vus`}
+                  </span>
+                  <svg viewBox="0 0 12 8" aria-hidden="true">
+                    <path d="M1.5 1.5 6 6l4.5-4.5" />
+                  </svg>
+                </button>
+              )}
 
-                const isWatched =
-                  watched.includes(index);
+              {Array.from({ length: episodeCount }).map(
+                (_, index) => {
+                  if (!isUnfolded && index < nextEpisode) {
+                    return null;
+                  }
 
-                const isActive =
-                  selectedEpisode === index;
+                  const isWatched =
+                    watched.includes(index);
 
-                return (
-                  <button
-                    key={index}
-                    type="button"
-                    className={`ep-card ${
-                      isActive ? 'is-active' : ''
-                    }`}
-                    onPointerDown={() =>
-                      startEpisodePress(index)
-                    }
-                    onPointerUp={cancelEpisodePress}
-                    onPointerLeave={
-                      cancelEpisodePress
-                    }
-                    onPointerCancel={
-                      cancelEpisodePress
-                    }
-                    onContextMenu={(event) =>
-                      event.preventDefault()
-                    }
-                    onClick={() => openEpisode(index)}
-                  >
+                  const isPlaying =
+                    selectedEpisode === index;
 
-                    <span
-                      className="ep-card-thumb"
-                      style={
-                        info.image
-                          ? {
-                              backgroundImage: `url(${info.image})`,
-                            }
-                          : undefined
-                      }
-                    >
+                  /* Sur une série jamais commencée, « À
+                     suivre » n'apprendrait rien. */
+                  const isNext =
+                    index === nextEpisode &&
+                    watched.length > 0;
 
-                      {isWatched && (
-                        <span className="ep-card-check">
-                          ✓
-                        </span>
+                  return (
+                    <div key={index}>
+
+                      <div
+                        className={`episode-row ${
+                          isWatched ? 'is-watched' : ''
+                        } ${isPlaying ? 'is-playing' : ''} ${
+                          isNext ? 'is-next' : ''
+                        }`}
+                      >
+
+                        <button
+                          type="button"
+                          className="episode-open"
+                          onClick={() => openEpisode(index)}
+                        >
+                          <span>{episodeLabel(index)}</span>
+                          {(isPlaying || isNext) && (
+                            <small>
+                              {isPlaying
+                                ? 'En lecture'
+                                : 'À suivre'}
+                            </small>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="episode-check"
+                          role="checkbox"
+                          aria-checked={isWatched}
+                          aria-label={`${episodeLabel(
+                            index
+                          )} vu`}
+                          onClick={() =>
+                            toggleEpisode(index)
+                          }
+                        >
+                          <span aria-hidden="true">
+                            {isWatched ? '✓' : ''}
+                          </span>
+                        </button>
+
+                      </div>
+
+                      {gapBefore === index && (
+                        <button
+                          type="button"
+                          className="episode-gap"
+                          onClick={() => markUpTo(index)}
+                        >
+                          Cocher aussi les épisodes d’avant
+                        </button>
                       )}
 
-                    </span>
-
-                    <span className="ep-card-text">
-
-                      <span className="ep-card-title">
-                        {episodeLabel(index)}
-                      </span>
-
-                      <span className="ep-card-sub">
-                        {isWatched ? 'Vu' : 'Non vu'}
-                      </span>
-
-                    </span>
-
-                  </button>
-                );
-              })}
+                    </div>
+                  );
+                }
+              )}
 
             </div>
           ) : (

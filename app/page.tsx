@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-import SolarFlow from '@/components/SolarFlow';
+import FrontPage from '@/components/home/FrontPage';
+import ResumeStrip from '@/components/home/ResumeStrip';
+import WeatherSheet, { Weather } from '@/components/home/WeatherSheet';
 import { getProfileCode } from '@/lib/profile';
 import {
   PushState,
@@ -27,89 +29,17 @@ import {
 
 /*
  * =============================================================
- * ACCUEIL DU HUB — la page qui répond à "qu'est-ce qu'il se
- * passe aujourd'hui" : la date, la météo, la production
- * solaire, puis les tâches du jour. Les deux applications
- * (News et Anime Stream) s'atteignent par le menu latéral.
+ * ACCUEIL — le journal du matin, comme dans l'app iOS
+ *
+ * Dans l'ordre : trois articles non lus, les anime à reprendre,
+ * puis les choses à faire. La météo tient sur la ligne de la
+ * date ; la toucher ouvre le détail. Le solaire a son onglet.
  * =============================================================
  */
 
 const COORDS_KEY = 'hub_coords';
 const TODOS_KEY = 'hub_todos';
-const WEATHER_OPEN_KEY = 'hub_weather_open';
 const PUSH_SUB_KEY = 'hub_push_subscribed';
-
-type WeatherHour = {
-  label: string;
-  icon: string;
-  temp: number;
-  rain: number;
-};
-
-type WeatherDay = {
-  label: string;
-  icon: string;
-  max: number;
-  min: number;
-  rain: number;
-};
-
-type ProductionForecast = {
-  kwh: number;
-  share: number;
-  tone: 'belle' | 'faible' | 'neutre';
-  label: string | null;
-  ceiling: number;
-  calibrated: boolean;
-};
-
-type Weather = {
-  temperature: number;
-  feltAs: number;
-  label: string;
-  icon: string;
-  max: number;
-  min: number;
-
-  /*
-   * Tout ce qui suit est arrivé après coup et reste
-   * facultatif : une réponse mise en cache par la version
-   * précédente de la route ne les porte pas, et la carte doit
-   * continuer à s'afficher sans eux.
-   */
-  sunrise?: string | null;
-  sunset?: string | null;
-  hours?: WeatherHour[];
-  hoursDay?: 'today' | 'tomorrow';
-  days?: WeatherDay[];
-
-  /*
-   * Celle du jour reste affichée toute la journée, pour être
-   * comparée à la production réelle une fois le soir venu.
-   * Celle de demain vient en plus, pas à la place.
-   */
-  production?: {
-    today: ProductionForecast | null;
-    tomorrow: ProductionForecast | null;
-  } | null;
-};
-
-type Solar = {
-  production: number | null;
-  consumption: number | null;
-  grid: number | null;
-  battery: number | null;
-  autonomy: number | null;
-  energyToday: number | null;
-  receivedAt: number;
-};
-
-type GeoState =
-  | 'idle'
-  | 'asking'
-  | 'ready'
-  | 'refused'
-  | 'failed';
 
 function formatToday() {
   const formatted = new Date().toLocaleDateString(
@@ -126,40 +56,6 @@ function formatToday() {
   );
 }
 
-/*
- * Au-dessus du kilowatt on bascule d'unité : "3400 W" se lit
- * moins bien que "3,4 kW" sur une tuile qu'on survole du
- * regard.
- */
-
-function formatWatts(value: number | null) {
-  if (value === null) return '—';
-
-  const watts = Math.round(value);
-
-  if (Math.abs(watts) >= 1000) {
-    return (
-      (watts / 1000)
-        .toFixed(1)
-        .replace('.', ',') + ' kW'
-    );
-  }
-
-  return watts + ' W';
-}
-
-function formatAge(seconds: number) {
-  if (seconds < 90) return 'à l\'instant';
-
-  const minutes = Math.round(seconds / 60);
-
-  if (minutes < 60) return 'il y a ' + minutes + ' min';
-
-  const hours = Math.round(minutes / 60);
-
-  return 'il y a ' + hours + ' h';
-}
-
 export default function HubHome() {
   const [today, setToday] = useState('');
   const [greeting, setGreeting] = useState('Bonjour');
@@ -167,28 +63,6 @@ export default function HubHome() {
   const [weather, setWeather] = useState<Weather | null>(
     null
   );
-
-  const [geoState, setGeoState] = useState<GeoState>(
-    'idle'
-  );
-
-  const [solar, setSolar] = useState<Solar | null>(
-    null
-  );
-
-  const [solarAge, setSolarAge] = useState<number | null>(
-    null
-  );
-
-  const [solarReady, setSolarReady] = useState(false);
-
-  /*
-   * L'état de la carte météo est retenu d'une visite à
-   * l'autre : quelqu'un qui la déplie chaque matin ne devrait
-   * pas avoir à le refaire. Et au bout d'une semaine, le fait
-   * qu'elle soit restée ouverte ou fermée répond tout seul à
-   * la question de savoir si la bande horaire valait le coup.
-   */
 
   const [weatherOpen, setWeatherOpen] = useState(false);
 
@@ -285,35 +159,7 @@ export default function HubHome() {
 
     const hour = new Date().getHours();
     setGreeting(hour >= 5 && hour < 12 ? 'Bonjour' : hour >= 12 && hour < 18 ? 'Bon après-midi' : 'Bonsoir');
-
-    /*
-     * Lu après le montage, comme la date : le serveur n'a pas
-     * accès au stockage local, et rendre l'état déplié côté
-     * serveur provoquerait une erreur d'hydratation.
-     */
-    try {
-      setWeatherOpen(
-        localStorage.getItem(WEATHER_OPEN_KEY) === '1'
-      );
-    } catch {
-      // Stockage indisponible : replié, comme par défaut.
-    }
   }, []);
-
-  const toggleWeather = () => {
-    const next = !weatherOpen;
-
-    setWeatherOpen(next);
-
-    try {
-      localStorage.setItem(
-        WEATHER_OPEN_KEY,
-        next ? '1' : '0'
-      );
-    } catch {
-      // Rien : l'état vivra le temps de la visite.
-    }
-  };
 
   /*
    * =======================================================
@@ -342,10 +188,9 @@ export default function HubHome() {
 
         if (!cancelled) {
           setWeather(data);
-          setGeoState('ready');
         }
       } catch {
-        if (!cancelled) setGeoState('failed');
+        // Sans météo, la ligne n'affiche que la date.
       }
     };
 
@@ -384,8 +229,6 @@ export default function HubHome() {
       };
     }
 
-    setGeoState('asking');
-
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const lat = position.coords.latitude;
@@ -410,57 +253,6 @@ export default function HubHome() {
 
     return () => {
       cancelled = true;
-    };
-  }, []);
-
-  /*
-   * =======================================================
-   * SOLAIRE — on interroge notre propre API, qui relit le
-   * dernier relevé poussé par l'onduleur. Rafraîchi toutes
-   * les 60 secondes tant que la page est visible : inutile
-   * de solliciter le stockage quand le téléphone est dans
-   * une poche.
-   * =======================================================
-   */
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      if (document.visibilityState !== 'visible') return;
-
-      try {
-        const res = await fetch('/api/solar');
-        const data = await res.json();
-
-        if (cancelled) return;
-
-        setSolar(data.reading || null);
-        setSolarAge(
-          typeof data.ageSeconds === 'number'
-            ? data.ageSeconds
-            : null
-        );
-      } catch {
-        if (!cancelled) setSolar(null);
-      } finally {
-        if (!cancelled) setSolarReady(true);
-      }
-    };
-
-    load();
-
-    const timer = setInterval(load, 60000);
-
-    document.addEventListener('visibilitychange', load);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      document.removeEventListener(
-        'visibilitychange',
-        load
-      );
     };
   }, []);
 
@@ -614,7 +406,7 @@ export default function HubHome() {
 
     if (!code) {
       setPushMessage(
-        'Choisis d’abord un identifiant de profil, dans le menu, pour recevoir les rappels.'
+        'Choisis d’abord un identifiant de profil, dans Réglages, pour recevoir les rappels.'
       );
       return;
     }
@@ -1100,64 +892,6 @@ export default function HubHome() {
     (t) => t.dueAt && !t.done
   );
 
-  /*
-   * Un seul bloc pour la prévision du jour et celle de demain,
-   * plutôt que deux JSX presque identiques à maintenir en
-   * double — c'est exactement le genre d'écart qui, copié à
-   * la main deux fois, finit par diverger sans qu'on s'en
-   * rende compte.
-   */
-
-  const forecastBlock = (
-    forecast: ProductionForecast,
-    when: string,
-    variant?: string
-  ) => (
-    <div
-      className={`hub-forecast${
-        variant ? ` ${variant}` : ''
-      } is-${forecast.tone}`}
-    >
-
-      <div className="hub-forecast-text">
-
-        <span className="hub-forecast-when">{when}</span>
-
-        <strong>≈ {forecast.kwh} kWh</strong>
-
-      </div>
-
-      <div
-        className="hub-forecast-gauge"
-        role="img"
-        aria-label={`${Math.round(
-          forecast.share * 100
-        )} % d’une belle journée de saison`}
-      >
-        <i
-          style={{
-            width: `${Math.max(
-              3,
-              Math.round(forecast.share * 100)
-            )}%`,
-          }}
-        />
-      </div>
-
-      {/*
-        Le mot n'apparaît qu'aux extrêmes, là où le modèle a
-        93 % de justesse. Entre les deux il se tait, et le
-        chiffre parle seul.
-      */}
-      {forecast.label && (
-        <span className="hub-forecast-label">
-          {forecast.label}
-        </span>
-      )}
-
-    </div>
-  );
-
   return (
     <main className="page hub-page">
 
@@ -1165,7 +899,28 @@ export default function HubHome() {
 
         <div>
           <h1 className="ios-large-title">{greeting}</h1>
-          <p className="ios-subtitle">{today || ' '}</p>
+          <button
+            type="button"
+            className="day-line"
+            onClick={() => setWeatherOpen(true)}
+            disabled={!weather}
+            aria-label={
+              weather
+                ? `${today}, ${weather.temperature} degrés, ${weather.label}. Voir la météo`
+                : undefined
+            }
+          >
+            <span>{today || ' '}</span>
+            {weather && (
+              <>
+                <span>·</span>
+                <strong>
+                  {weather.icon} {weather.temperature}°
+                </strong>
+                <span className="ios-chevron">›</span>
+              </>
+            )}
+          </button>
         </div>
 
         <Link href="/reglages" className="ios-circle-button" aria-label="Réglages">
@@ -1176,299 +931,19 @@ export default function HubHome() {
 
       </header>
 
-      {/* ---------------------------------------------
-          MÉTÉO
-          --------------------------------------------- */}
+      {weather && weatherOpen && (
+        <WeatherSheet weather={weather} onClose={() => setWeatherOpen(false)} />
+      )}
 
-      <section
-        className={
-          weather && weatherOpen
-            ? 'hub-tile hub-weather is-open'
-            : 'hub-tile hub-weather'
-        }
-      >
+      <FrontPage />
 
-        {weather ? (
-          <>
-
-            {/*
-              La carte entière est le bouton. Une petite
-              flèche à toucher serait une cible de quelques
-              millimètres au pouce, alors que la surface est
-              déjà là et ne sert à rien d'autre.
-            */}
-            <button
-              type="button"
-              className="hub-weather-head"
-              onClick={toggleWeather}
-              aria-expanded={weatherOpen}
-              aria-label={
-                weatherOpen
-                  ? 'Replier la météo'
-                  : 'Déplier la météo'
-              }
-            >
-
-              <span className="hub-weather-icon">
-                {weather.icon}
-              </span>
-
-              <span className="hub-weather-main">
-
-                <strong>{weather.temperature}°</strong>
-
-                <span>{weather.label}</span>
-
-              </span>
-
-              <span className="hub-weather-side">
-
-                <span>
-                  Ressenti {weather.feltAs}°
-                </span>
-
-                <span>
-                  {weather.min}° / {weather.max}°
-                </span>
-
-              </span>
-
-              <span
-                className="hub-weather-chevron"
-                aria-hidden="true"
-              >
-                ⌄
-              </span>
-
-            </button>
-
-            {/*
-              DÉTAIL REPLIÉ PAR DÉFAUT.
-              Les trois cartes de l'accueil tiennent tout
-              juste sur un écran de téléphone. Déployer la
-              bande horaire d'office ferait sortir les tâches
-              sous la ligne de flottaison, alors que ce sont
-              elles qu'on vient voir en premier.
-            */}
-
-            {weatherOpen &&
-              weather.hours &&
-              weather.hours.length > 0 && (
-                <div className="hub-weather-detail">
-
-                  {weather.hoursDay === 'tomorrow' && (
-                    <span className="hub-weather-when">
-                      Demain
-                    </span>
-                  )}
-
-                  <div className="hub-hours">
-
-                    {weather.hours.map((h) => (
-                      <div
-                        className="hub-hour"
-                        key={h.label}
-                      >
-
-                        <span className="hub-hour-time">
-                          {h.label}
-                        </span>
-
-                        <span className="hub-hour-icon">
-                          {h.icon}
-                        </span>
-
-                        <span className="hub-hour-temp">
-                          {h.temp}°
-                        </span>
-
-                        {/*
-                          La barre de pluie est muette sous
-                          10 % : une barre à peine visible
-                          pour « il ne pleuvra pas » ajoute du
-                          bruit sans rien dire.
-                        */}
-                        <span
-                          className="hub-hour-rain"
-                          title={`${h.rain} % de pluie`}
-                        >
-                          <i
-                            style={{
-                              height:
-                                h.rain >= 10
-                                  ? `${h.rain}%`
-                                  : '0%',
-                            }}
-                          />
-                        </span>
-
-                      </div>
-                    ))}
-
-                  </div>
-
-                  {weather.sunrise && weather.sunset && (
-                    <div className="hub-sun">
-                      <span>↑ {weather.sunrise}</span>
-                      <span>↓ {weather.sunset}</span>
-                    </div>
-                  )}
-
-                  {/*
-                    PROCHAINS JOURS — un coup d'œil au-delà de
-                    demain. Pas de prévision de production ici :
-                    le modèle n'a jamais été validé à plus d'un
-                    jour, l'afficher plus loin promettrait une
-                    confiance qu'il n'a pas.
-                  */}
-
-                  {weather.days && weather.days.length > 0 && (
-                    <div className="hub-days">
-
-                      {weather.days.map((d, i) => (
-                        <div
-                          className="hub-day"
-                          key={`${d.label}-${i}`}
-                        >
-
-                          <span className="hub-day-label">
-                            {d.label}
-                          </span>
-
-                          <span className="hub-day-icon">
-                            {d.icon}
-                          </span>
-
-                          <span className="hub-day-temps">
-                            <strong>{d.max}°</strong>
-                            <span>{d.min}°</span>
-                          </span>
-
-                        </div>
-                      ))}
-
-                    </div>
-                  )}
-
-                  {/*
-                    Prévision de demain — en plus de celle
-                    d'aujourd'hui, pas à la place. Réservée au
-                    détail déplié : la garder aussi discrète que
-                    celle du jour aurait redonné le problème de
-                    place qui avait motivé le repli par défaut.
-                  */}
-
-                  {weather.production?.tomorrow &&
-                    forecastBlock(
-                      weather.production.tomorrow,
-                      'Demain',
-                      'hub-forecast-secondary'
-                    )}
-
-                </div>
-              )}
-
-            {/*
-              PRÉVISION DU JOUR — toujours visible, même replié,
-              et toujours celle d'AUJOURD'HUI, matin comme soir :
-              c'est ce qui permet de la comparer, une fois la
-              journée finie, à ce que les panneaux ont vraiment
-              donné.
-            */}
-
-            {weather.production?.today &&
-              forecastBlock(
-                weather.production.today,
-                'Aujourd’hui'
-              )}
-
-          </>
-        ) : (
-          <div className="hub-tile-empty">
-
-            {geoState === 'asking' && (
-              <p>Localisation en cours…</p>
-            )}
-
-            {geoState === 'refused' && (
-              <p>
-                Localisation refusée. Autorise-la dans
-                les réglages du navigateur pour voir la
-                météo.
-              </p>
-            )}
-
-            {geoState === 'failed' && (
-              <p>Météo indisponible pour le moment.</p>
-            )}
-
-            {geoState === 'idle' && <p>Météo…</p>}
-
-          </div>
-        )}
-
-      </section>
-
-      {/* ---------------------------------------------
-          SOLAIRE — en attente d'une source de données.
-          Voir le commentaire plus bas.
-          --------------------------------------------- */}
-
-      <section className="hub-tile hub-solar">
-
-        <div className="hub-tile-head">
-
-          <span className="hub-tile-label">
-            SOLAIRE
-          </span>
-
-          {solar && solarAge !== null && (
-            <span
-              className={
-                solarAge > 600
-                  ? 'solar-age is-stale'
-                  : 'solar-age'
-              }
-            >
-              {formatAge(solarAge)}
-            </span>
-          )}
-
-        </div>
-
-        {solar ? (
-          <>
-
-            <SolarFlow
-              production={solar.production}
-              consumption={solar.consumption}
-              grid={solar.grid}
-            />
-
-            <Link href="/solaire" className="solar-more">
-              Voir la journée ›
-            </Link>
-
-          </>
-        ) : (
-          <div className="hub-tile-empty">
-
-            <p>
-              {solarReady
-                ? "Aucun relevé reçu de l'onduleur pour l'instant."
-                : 'Lecture du dernier relevé…'}
-            </p>
-
-          </div>
-        )}
-
-      </section>
+      <ResumeStrip />
 
       {/* ---------------------------------------------
           TÂCHES
           --------------------------------------------- */}
 
-      <section className="hub-section">
+      <section className="hub-tile">
 
         <div className="hub-tile-head">
 
@@ -1601,7 +1076,7 @@ export default function HubHome() {
 
               <p>
                 {!hasProfile
-                  ? 'Les rappels ont besoin d’un identifiant de profil : choisis-en un dans le menu.'
+                  ? 'Les rappels ont besoin d’un identifiant de profil : choisis-en un dans Réglages.'
                   : pushState === 'needs-install'
                   ? 'Pour être prévenu, ajoute le Hub à ton écran d’accueil : Partager, puis « Sur l’écran d’accueil ».'
                   : pushState === 'denied'

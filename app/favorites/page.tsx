@@ -1,8 +1,10 @@
 'use client';
 
-import ProfileCard from '@/components/ProfileCard';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+
+import Dropdown, { DropdownDivider, DropdownItem } from '@/components/Dropdown';
+import { episodeHref, positionLabel, readStats } from '@/lib/animeResume';
 
 import {
   AniListData,
@@ -14,16 +16,7 @@ import {
   loadAniList,
   loadAnimeInfo,
   loadTMDB,
-  partLabel,
 } from '@/lib/animeCache';
-
-import {
-  PlanningItem,
-  formatPlanningDay,
-  formatPlanningTime,
-  getPlanningDayKey,
-  loadPlanning,
-} from '@/lib/planning';
 
 import { readMergedProgress } from '@/lib/watchState';
 
@@ -36,8 +29,6 @@ import { readMergedProgress } from '@/lib/watchState';
  * todo       → jamais commencé
  */
 type Status = 'watching' | 'todo' | 'upToDate' | 'done';
-
-type Filter = Status | 'all';
 
 interface HistoryItem {
   slug: string;
@@ -58,12 +49,7 @@ interface LibraryItem {
   name: string;
   image?: string;
   status: Status;
-  watched: number;
-  total: number;
-  seasons: number;
   lastActivity: number;
-  nextRelease: PlanningItem | null;
-  anilistEpisodes: number | null;
 }
 
 function readFavorites() {
@@ -168,12 +154,24 @@ function formatDate(timestamp: number) {
   );
 }
 
-const STATUS_LABEL: Record<Status, string> = {
-  watching: 'En cours',
-  todo: 'À voir',
-  upToDate: 'À jour',
-  done: 'Terminé',
-};
+const STATUSES: { id: Status; label: string }[] = [
+  { id: 'watching', label: 'En cours' },
+  { id: 'upToDate', label: 'À jour' },
+  { id: 'todo', label: 'À voir' },
+  { id: 'done', label: 'Terminé' },
+];
+
+/* Statuts décochés dans le menu, gardés en mémoire. */
+const HIDDEN_KEY = 'anime_library_hidden';
+
+function readHidden(): Status[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 /*
  * En dessous de ce seuil, la correspondance externe
@@ -205,13 +203,17 @@ export default function LibraryPage() {
     HistoryItem[]
   >([]);
 
-  const [filter, setFilter] =
-    useState<Filter>('watching');
+  const [hidden, setHidden] = useState<Status[]>([]);
+
+  const [stats, setStats] = useState<ReturnType<typeof readStats> | null>(null);
 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+
+    setHidden(readHidden());
+    setStats(readStats());
 
     (async () => {
       const favorites = readFavorites();
@@ -240,14 +242,6 @@ export default function LibraryPage() {
             image: item.image,
           });
         }
-      }
-
-      let planning: PlanningItem[] = [];
-
-      try {
-        planning = await loadPlanning();
-      } catch {
-        planning = [];
       }
 
       const entries = await Promise.all(
@@ -315,22 +309,6 @@ export default function LibraryPage() {
               total += entry.total;
             });
 
-            const seasons =
-              info?.seasons?.length || 0;
-
-            const nextRelease =
-              planning
-                .filter(
-                  (entry) =>
-                    entry.slug === slug &&
-                    entry.releaseTs * 1000 >
-                      Date.now()
-                )
-                .sort(
-                  (a, b) =>
-                    a.releaseTs - b.releaseTs
-                )[0] || null;
-
             /*
              * A-t-on vu tout ce qui est
              * actuellement disponible ?
@@ -377,15 +355,7 @@ export default function LibraryPage() {
               name: info?.name || meta.name,
               image: info?.image || meta.image,
               status,
-              watched,
-              total,
-              seasons,
               lastActivity,
-              nextRelease,
-              anilistEpisodes:
-                tmdb?.episodes ??
-                anilist?.episodes ??
-                null,
             } as LibraryItem;
           })
       );
@@ -405,344 +375,156 @@ export default function LibraryPage() {
     };
   }, []);
 
-  const counts = useMemo(() => {
-    return {
-      watching: items.filter(
-        (item) => item.status === 'watching'
-      ).length,
-      todo: items.filter(
-        (item) => item.status === 'todo'
-      ).length,
-      upToDate: items.filter(
-        (item) => item.status === 'upToDate'
-      ).length,
-      done: items.filter(
-        (item) => item.status === 'done'
-      ).length,
-      all: items.length,
-    };
-  }, [items]);
+  const visible = items.filter((item) => !hidden.includes(item.status));
+  const shown = STATUSES.filter((status) => !hidden.includes(status.id));
+  const showsAll = shown.length === STATUSES.length;
 
-  const visible = useMemo(() => {
-    if (filter === 'all') return items;
+  const title = showsAll
+    ? 'Toutes les séries'
+    : shown.length === 0
+      ? 'Aucune série'
+      : shown.map((status) => status.label).join(', ');
 
-    return items.filter(
-      (item) => item.status === filter
-    );
-  }, [items, filter]);
+  const choose = (next: Status[]) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {
+      // Le choix vaudra pour cette visite
+    }
+  };
+
+  const saveHistory = (next: HistoryItem[]) => {
+    if (next.length > 0) {
+      localStorage.setItem('anime_history', JSON.stringify(next));
+    } else {
+      localStorage.removeItem('anime_history');
+    }
+    setHistory(next);
+  };
 
   return (
-    <main className="page">
-
-      <header className="simple-header">
-
-        <div className="title-row">
-
-          <div>
-
-            <span className="eyebrow">
-              MES ANIMES
-            </span>
-
-            <h1>Bibliothèque</h1>
-
-          </div>
-
-          {items.length > 0 && (
-            <span className="count-badge">
-              {items.length}
-            </span>
-          )}
-
-        </div>
-
-      </header>
-
-      {/* FILTRES */}
-
-      <div className="library-filters">
-
-        {(
-          [
-            ['watching', 'En cours'],
-            ['upToDate', 'À jour'],
-            ['todo', 'À voir'],
-            ['done', 'Terminés'],
-            ['all', 'Tous'],
-          ] as [Filter, string][]
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            className={
-              filter === key
-                ? 'filter-chip is-active'
-                : 'filter-chip'
-            }
-            onClick={() => setFilter(key)}
+    <main className="page anime-list-page">
+      <div className="dd-row">
+        <Dropdown title={title} label="Séries affichées" isActive={!showsAll} keepOpen>
+          <DropdownItem
+            checked={showsAll}
+            onSelect={() => choose(showsAll ? STATUSES.map((status) => status.id) : [])}
           >
-            {label}
-            <span>{counts[key]}</span>
-          </button>
-        ))}
-
+            Toutes les séries
+          </DropdownItem>
+          <DropdownDivider />
+          {STATUSES.map((status) => (
+            <DropdownItem
+              key={status.id}
+              checked={!hidden.includes(status.id)}
+              onSelect={() =>
+                choose(
+                  hidden.includes(status.id)
+                    ? hidden.filter((id) => id !== status.id)
+                    : [...hidden, status.id]
+                )
+              }
+            >
+              {status.label}
+              {!loading && ` (${items.filter((item) => item.status === status.id).length})`}
+            </DropdownItem>
+          ))}
+        </Dropdown>
       </div>
 
-      {loading && (
-        <div className="library-list">
-
-          <div className="skeleton skeleton-block" />
-
+      {stats && (stats.seriesTracked > 0 || stats.favoritesCount > 0) && (
+        <div className="stat-row">
+          <div>
+            <strong>{stats.totalWatched}</strong>
+            <span>épisodes vus</span>
+          </div>
+          <div>
+            <strong>{stats.seriesTracked}</strong>
+            <span>séries suivies</span>
+          </div>
+          <div>
+            <strong>{stats.favoritesCount}</strong>
+            <span>favoris</span>
+          </div>
         </div>
       )}
 
-      {!loading && visible.length === 0 && (
-        <div className="empty-card">
-
-          <div className="empty-icon">★</div>
-
-          <h3>Rien ici</h3>
-
-          <p>
-            {filter === 'todo'
-              ? 'Ajoute un anime en favori pour le retrouver ici.'
-              : 'Commence un anime pour le voir apparaître.'}
-          </p>
-
+      {loading ? (
+        <div className="library-grid">
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
+        </div>
+      ) : items.length === 0 ? (
+        <div className="ios-empty">
+          <strong>Bibliothèque vide</strong>
+          <p>Ajoute une série en favori depuis sa fiche.</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="ios-empty">
+          <strong>Rien à afficher</strong>
+          <p>Aucune série n’a le statut choisi. Coche-en d’autres dans le menu au-dessus.</p>
+        </div>
+      ) : (
+        <div className="library-grid">
+          {visible.map((item) => (
+            <Link key={item.slug} href={`/anime/${encodeURIComponent(item.slug)}`}>
+              <span className="art">
+                {item.image && <img src={item.image} alt="" loading="lazy" />}
+              </span>
+              <strong>{item.name}</strong>
+              <small>{STATUSES.find((status) => status.id === item.status)?.label}</small>
+            </Link>
+          ))}
         </div>
       )}
 
-      {/* LISTE */}
-
-      {!loading && visible.length > 0 && (
-        <div className="library-list">
-
-          {visible.map((item) => {
-
-            const percentage =
-              item.total > 0
-                ? Math.min(
-                    100,
-                    (item.watched / item.total) *
-                      100
-                  )
-                : 0;
-
-            return (
-              <Link
-                key={item.slug}
-                href={`/anime/${encodeURIComponent(
-                  item.slug
-                )}`}
-                className="library-card"
-              >
-
-                <div className="library-cover">
-                  {item.image && (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      loading="lazy"
-                    />
-                  )}
-                </div>
-
-                <div className="library-info">
-
-                  <div className="library-top">
-
-                    <strong>{item.name}</strong>
-
-                    <span
-                      className={`library-status is-${item.status}`}
-                    >
-                      {STATUS_LABEL[item.status]}
-                    </span>
-
-                  </div>
-
-                  <span className="library-meta">
-                    {item.total > 0
-                      ? `${item.watched} / ${item.total} épisodes`
-                      : item.anilistEpisodes
-                      ? `${item.anilistEpisodes} épisodes au total`
-                      : 'Pas encore commencé'}
-
-                    {item.seasons > 1 && (
-                      <>
-                        {' · '}
-                        {item.seasons} saisons
-                      </>
-                    )}
-                  </span>
-
-                  {item.total > 0 && (
-                    <div className="library-track">
-                      <span
-                        style={{
-                          width: `${percentage}%`,
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {item.nextRelease ? (
-                    <small className="library-next">
-                      Épisode{' '}
-                      {formatPlanningDay(
-                        getPlanningDayKey(
-                          item.nextRelease
-                            .releaseTs
-                        )
-                      )}
-                      {' · '}
-                      {formatPlanningTime(
-                        item.nextRelease.releaseTs
-                      )}
-                    </small>
-                  ) : item.status === 'done' ? (
-                    <small className="library-next">
-                      Série terminée
-                    </small>
-                  ) : item.status ===
-                    'upToDate' ? (
-                    <small className="library-next">
-                      À jour, prochaine sortie
-                      inconnue
-                    </small>
-                  ) : null}
-
-                </div>
-
-                <span className="arrow">›</span>
-
-              </Link>
-            );
-          })}
-
-        </div>
-      )}
-
-      {/* HISTORIQUE */}
+      {/* HISTORIQUE — retirer une ligne enlève aussi la série
+          d'« À suivre ». */}
 
       {history.length > 0 && (
-        <section className="section">
-
-          <div className="section-header">
-
-            <div>
-              <span className="section-eyebrow">
-                HISTORIQUE
-              </span>
-
-              <h2>Récemment regardés</h2>
-            </div>
-
+        <section>
+          <div className="ios-section-head">
+            <h2 className="ios-section-title">Récemment regardés</h2>
             <button
-              className="clear-history"
+              type="button"
+              className="ios-link"
               onClick={() => {
-                if (
-                  !window.confirm(
-                    'Effacer tout l’historique ?'
-                  )
-                ) {
-                  return;
-                }
-
-                localStorage.removeItem(
-                  'anime_history'
-                );
-
-                setHistory([]);
+                if (window.confirm('Effacer tout l’historique ?')) saveHistory([]);
               }}
             >
               Effacer
             </button>
-
           </div>
 
-          <div className="history-list">
-
+          <div className="list-card">
             {history.slice(0, 12).map((item) => (
-              <div
-                className="history-card"
-                key={`${item.slug}-${item.season}-${item.lang}`}
-              >
-
-                <Link
-                  href={`/anime/${encodeURIComponent(
-                    item.slug
-                  )}?season=${item.season}&episode=${
-                    item.episode
-                  }`}
-                  className="history-main"
-                >
-
-                  <div className="history-cover">
-                    {item.image && (
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        loading="lazy"
-                      />
-                    )}
-                  </div>
-
-                  <div className="history-info">
-
+              <div className="history-row" key={`${item.slug}-${item.season}-${item.lang}`}>
+                <Link href={episodeHref(item.slug, item.season, item.episode)} className="anime-row">
+                  <span className="art">
+                    {item.image && <img src={item.image} alt="" loading="lazy" />}
+                  </span>
+                  <span className="anime-row-text">
                     <strong>{item.name}</strong>
-
-                    <span>
-                      {partLabel(
-                        item.season,
-                        item.partLabel
-                      )}
-                      {' • '}
-                      Épisode {item.episode + 1}
-                    </span>
-
                     <small>
-                      {formatDate(item.updatedAt)}
+                      {positionLabel(item.season, item.episode, item.partLabel)} · {formatDate(item.updatedAt)}
                     </small>
-
-                  </div>
-
+                  </span>
                 </Link>
 
                 <button
-                  className="history-delete"
-                  aria-label={`Supprimer ${item.name}`}
-                  onClick={() => {
-                    const next = history.filter(
-                      (entry) =>
-                        !(
-                          entry.slug ===
-                            item.slug &&
-                          entry.season ===
-                            item.season &&
-                          entry.lang === item.lang
-                        )
-                    );
-
-                    localStorage.setItem(
-                      'anime_history',
-                      JSON.stringify(next)
-                    );
-
-                    setHistory(next);
-                  }}
+                  type="button"
+                  className="row-delete"
+                  aria-label={`Retirer ${item.name} de l’historique`}
+                  onClick={() => saveHistory(history.filter((entry) => entry !== item))}
                 >
                   ×
                 </button>
-
               </div>
             ))}
-
           </div>
-
         </section>
       )}
-      <ProfileCard />
-
     </main>
   );
 }

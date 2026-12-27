@@ -1,13 +1,18 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import TabBar from './TabBar';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import Drawer from './Drawer';
+import { ArticleCard } from './ArticleCards';
+import SearchField from '@/components/SearchField';
+import Dropdown, { DropdownDivider, DropdownItem } from '@/components/Dropdown';
 import { loadCache, saveEntry } from '@/lib/techfeed/articleCache';
+import { composeBlocks, fetchOneSource, loadListCache, mergeArticles, saveListCache } from '@/lib/techfeed/list';
 import {
   loadRead, saveRead, loadSources, applySourceColors, slug,
-  loadAppName, loadTabMode, sourceIcon,
+  loadHiddenSources, saveHiddenSources, applyFontSize, loadFontSize,
 } from '@/lib/techfeed/prefs';
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const PREFETCH_CONCURRENCY = 2;
 /*
@@ -22,72 +27,17 @@ const PULL_THRESHOLD = 52;
 const PULL_MAX = 110;
 const PULL_RESISTANCE = 0.35;
 const REFRESH_MIN_INTERVAL = 60 * 1000;
-/*
- * Le suffixe de version compte. La liste d'articles est
- * conservee en localStorage AVEC ses vignettes, calculees au
- * moment ou l'article a ete recupere. Corriger l'extraction
- * des images cote serveur ne change donc rien aux articles
- * deja en cache : ils gardent l'ancienne vignette jusqu'a
- * disparaitre de la liste, ce qui peut prendre des jours.
- *
- * Changer cette cle repart d'une liste vide et force un
- * nouveau calcul. A refaire a chaque correction touchant au
- * contenu stocke ici.
- */
-
-/*
- * Le numero de version de cette cle n'est pas decoratif : le
- * changer JETTE la liste enregistree sur l'appareil.
- *
- * Passage en v3 parce que les articles mis en cache avant la
- * correction de l'extracteur portaient le logo du site en
- * guise de vignette. La fusion ci-dessous ne remplacait
- * jamais un article deja connu, donc ces mauvaises vignettes
- * survivaient indefiniment, meme une fois le flux relu
- * correctement.
- */
-const LIST_KEY = 'techfeed-list-cache-v3';
-const LIST_MAX = 300;
-
-function loadListCache() {
-  try {
-    const raw = localStorage.getItem(LIST_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function saveListCache(list) {
-  try {
-    localStorage.setItem(LIST_KEY, JSON.stringify(list.slice(0, LIST_MAX)));
-  } catch (e) {}
-}
-
-/*
- * Fait transiter la vignette par le proxy du Hub plutôt que de
- * la charger directement depuis le téléphone. Certains sites
- * (iPhoneAddict) répondent 200 avec leur propre logo quand la
- * requête ne vient pas visiblement de chez eux, quel que soit
- * le Referer envoyé par le navigateur — un serveur peut en
- * revanche se faire passer pour une requête interne au site,
- * ce qu'un navigateur ne peut jamais faire de lui-même. Seule
- * l'adresse d'affichage change ici ; celle stockée dans le
- * cache et comparée d'un rafraîchissement à l'autre reste
- * l'adresse d'origine.
- */
-
-function proxiedThumb(url) {
-  if (!url) return url;
-
-  return `/api/img?u=${encodeURIComponent(url)}`;
+/* Sans accents ni majuscules : « energie » trouve « Énergie ». */
+function fold(text) {
+  return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 export default function FeedList() {
   const [sources, setSources] = useState([]);
   const [articles, setArticles] = useState([]);
   const [pending, setPending] = useState([]);
-  const [activeTab, setActiveTab] = useState('all');
+  const [hidden, setHidden] = useState([]);
+  const [query, setQuery] = useState('');
   const [pageBySource, setPageBySource] = useState({});
   const [loadingMore, setLoadingMore] = useState(false);
   const [initialLoad, setInitialLoad] = useState(true);
@@ -109,8 +59,6 @@ export default function FeedList() {
    */
   const [imageCache, setImageCache] = useState({});
   const [readLinks, setReadLinks] = useState([]);
-  const [appName, setAppName] = useState('TechFeed');
-  const [tabMode, setTabMode] = useState('name');
   const [refreshing, setRefreshing] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -181,6 +129,9 @@ export default function FeedList() {
   const animating = useRef(false);
   const visibleRef = useRef([]);
   const indexRef = useRef(-1);
+  /* Où en était la liste quand l'article s'est ouvert. */
+  const listPlace = useRef(null);
+  const cameFromHome = useRef(false);
 
   useEffect(() => {
     const stored = loadCache();
@@ -191,8 +142,8 @@ export default function FeedList() {
     }
     setImageCache(asImage);
     setReadLinks(loadRead());
-    setAppName(loadAppName());
-    setTabMode(loadTabMode());
+    setHidden(loadHiddenSources());
+    applyFontSize(loadFontSize());
 
     const list = loadSources();
     setSources(list);
@@ -206,23 +157,22 @@ export default function FeedList() {
     }
 
     /*
-     * Le menu lateral peut demander une source precise via
-     * l'URL (/tech?source=...). On la lit ici plutot que par
-     * useSearchParams : ce composant est deja monte cote
-     * client, et useSearchParams imposerait une frontiere
-     * Suspense a toute la page pour un seul parametre.
+     * L'accueil ouvre un article par /tech?article=<lien>. Il
+     * l'a déjà rangé dans la liste enregistrée. Lu ici plutôt
+     * que par useSearchParams, qui imposerait une frontière
+     * Suspense à toute la page.
      */
-
     try {
-      const asked = new URLSearchParams(
-        window.location.search
-      ).get('source');
+      const asked = new URLSearchParams(window.location.search).get('article');
+      const found = asked && cached.find((a) => a.link === asked);
 
-      if (asked && list.some((s) => s.id === asked)) {
-        setActiveTab(asked);
+      if (found) {
+        cameFromHome.current = true;
+        setSelected(found);
+        markRead(found);
       }
     } catch (e) {
-      // URL illisible : on reste sur "Tous"
+      // URL illisible : on reste sur la liste
     }
 
     ready.current = true;
@@ -231,70 +181,6 @@ export default function FeedList() {
 
   useEffect(() => { articlesRef.current = articles; }, [articles]);
   useEffect(() => { pendingRef.current = pending; }, [pending]);
-
-  /*
-   * La fusion n'ajoutait que les nouveautes et laissait les
-   * articles connus strictement intacts. C'est ce qui a fige
-   * les mauvaises vignettes : le flux servait pourtant la
-   * bonne adresse a chaque relecture, elle etait simplement
-   * ignoree puisque le lien, lui, etait deja connu.
-   *
-   * Desormais la vignette d'un article deja present est mise a
-   * jour quand le flux en propose une differente. Le tri et
-   * l'enregistrement ne sont refaits que si quelque chose a
-   * reellement change — sans cette condition, chaque
-   * rafraichissement redessinerait les trois cents cartes pour
-   * rien.
-   */
-
-  function mergeArticles(prev, incoming) {
-    const byLink = new Map(
-      incoming.filter((a) => a.link).map((a) => [a.link, a])
-    );
-
-    let touched = false;
-
-    const updated = prev.map((a) => {
-      const fresh = byLink.get(a.link);
-
-      if (!fresh || !fresh.thumbnail) return a;
-      if (fresh.thumbnail === a.thumbnail) return a;
-
-      touched = true;
-
-      return { ...a, thumbnail: fresh.thumbnail };
-    });
-
-    const known = new Set(prev.map((a) => a.link));
-
-    const added = incoming.filter(
-      (a) => a.link && !known.has(a.link)
-    );
-
-    if (!touched && added.length === 0) return prev;
-
-    const merged = [...added, ...updated].sort(
-      (a, b) => new Date(b.date) - new Date(a.date)
-    );
-
-    saveListCache(merged);
-
-    return merged;
-  }
-
-  async function fetchOneSource(source, page) {
-    try {
-      const url =
-        '/api/feed?url=' + encodeURIComponent(source.url) +
-        '&name=' + encodeURIComponent(source.name) +
-        '&page=' + page;
-      const res = await fetch(url);
-      const data = await res.json();
-      return data.articles || [];
-    } catch (e) {
-      return [];
-    }
-  }
 
   async function fetchAllSources(list, mergeNow) {
     const results = await Promise.all(list.map((s) => fetchOneSource(s, 1)));
@@ -333,50 +219,101 @@ export default function FeedList() {
     setSources(list);
     applySourceColors(list);
     const names = new Set(list.map((s) => s.name));
-    setArticles((prev) => prev.filter((a) => names.has(a.source)));
+    setArticles((prev) => {
+      const kept = prev.filter((a) => names.has(a.source));
+      if (kept.length === prev.length) return prev;
+      saveListCache(kept);
+      return kept;
+    });
     setPending((prev) => prev.filter((a) => names.has(a.source)));
-    if (activeTab !== 'all' && !list.some((s) => s.id === activeTab)) {
-      setActiveTab('all');
-    }
     fetchAllSources(list, true);
   }
 
-  function handlePrefsChange(name, mode) {
-    setAppName(name);
-    setTabMode(mode);
+  /* Une source décochée disparaît tout de suite, et le choix
+     est gardé en mémoire. */
+  function toggleSource(id) {
+    setHidden((prev) =>
+      saveHiddenSources(prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])
+    );
+  }
+
+  function toggleAllSources() {
+    setHidden(saveHiddenSources(shownSources.length === sources.length ? sources.map((s) => s.id) : []));
   }
 
   function scrollTop() {
     window.scrollTo(0, 0);
   }
 
-  function changeTab(id) {
-    if (id === activeTab) return;
-    setActiveTab(id);
-    scrollTop();
-  }
-
-  function openSource(id) {
-    setActiveTab(id);
-    scrollTop();
-  }
-
-  function openArticle(article) {
-    setSelected(article);
-    scrollTop();
+  function markRead(article) {
     setReadLinks((prev) => {
       if (prev.includes(article.link)) return prev;
       return saveRead([...prev, article.link]);
     });
   }
 
+  function openArticle(article) {
+    listPlace.current = { link: article.link, y: window.scrollY };
+    setSelected(article);
+    scrollTop();
+    markRead(article);
+  }
+
   function closeArticle() {
+    /* Ouvert depuis l'accueil : on y retourne. */
+    if (cameFromHome.current && window.history.length > 1) {
+      cameFromHome.current = false;
+      window.history.back();
+      return;
+    }
+
+    showList();
+  }
+
+  function showList() {
+    if (listPlace.current && selected) listPlace.current.last = selected.link;
     setSelected(null);
     setNavX(0);
     setNavAnimating(false);
     animating.current = false;
-    scrollTop();
   }
+
+  /*
+   * En sortant d'un article, la liste retrouve sa place. Si on
+   * est passé à un autre article dans le lecteur, elle se place
+   * sur celui-ci. Avant le premier affichage, pour ne pas voir
+   * la page sauter.
+   */
+  useIsoLayoutEffect(() => {
+    const place = listPlace.current;
+    if (selected || !place) return;
+    listPlace.current = null;
+
+    const card =
+      place.last !== place.link
+        ? document.querySelector(`[data-link="${CSS.escape(place.last || '')}"]`)
+        : null;
+
+    if (card) card.scrollIntoView({ block: 'center' });
+    else window.scrollTo(0, place.y);
+  }, [selected]);
+
+  /* Toucher « Actus » alors qu'on y est déjà : retour à la
+     liste, ou en haut de la liste. */
+  useEffect(() => {
+    const onTabAgain = () => {
+      if (selected) {
+        cameFromHome.current = false;
+        window.history.replaceState(window.history.state, '', '/tech');
+        showList();
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    window.addEventListener('hub:tab-again', onTabAgain);
+    return () => window.removeEventListener('hub:tab-again', onTabAgain);
+  }, [selected]);
 
   function goToArticle(index, dir) {
     const next = visibleRef.current[index];
@@ -389,10 +326,7 @@ export default function FeedList() {
     setNavAnimating(false);
     setNavX(dir * -(window.innerWidth || 400));
     setSelected(next);
-    setReadLinks((prev) => {
-      if (prev.includes(next.link)) return prev;
-      return saveRead([...prev, next.link]);
-    });
+    markRead(next);
     window.scrollTo(0, 0);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -597,7 +531,8 @@ export default function FeedList() {
     function onStart(e) {
       const target = e.target;
 
-      if (target && target.closest && target.closest('.tab-bar')) {
+      /* Le menu des sources et le panneau défilent eux-mêmes. */
+      if (target && target.closest && target.closest('.dd-menu, .drawer')) {
         pullStartY.current = null;
         return;
       }
@@ -737,13 +672,8 @@ export default function FeedList() {
 
   async function loadMore() {
     setLoadingMore(true);
-    const targets =
-      activeTab === 'all'
-        ? sources.filter((s) => s.favorite)
-        : sources.filter((s) => s.id === activeTab);
-
     const results = await Promise.all(
-      targets.map(async (s) => {
+      shownSources.map(async (s) => {
         const nextPage = (pageBySource[s.id] || 1) + 1;
         const list = await fetchOneSource(s, nextPage);
         return { id: s.id, nextPage, list };
@@ -759,20 +689,39 @@ export default function FeedList() {
     setLoadingMore(false);
   }
 
-  const favorites = sources.filter((s) => s.favorite);
-  const activeIsGuest = activeTab !== 'all' && !favorites.some((s) => s.id === activeTab);
-  const guest = activeIsGuest ? sources.find((s) => s.id === activeTab) : null;
-  const tabs = [
-    { id: 'all', label: 'Tous', icon: null },
-    ...favorites.map((s) => ({ id: s.id, label: s.label || s.name, icon: sourceIcon(s) })),
-    ...(guest ? [{ id: guest.id, label: guest.label || guest.name, icon: sourceIcon(guest) }] : []),
-  ];
+  const shownSources = sources.filter((s) => !hidden.includes(s.id));
+  const showsAll = shownSources.length === sources.length;
 
-  const activeSource = sources.find((s) => s.id === activeTab);
-  const visibleArticles =
-    activeTab === 'all' || !activeSource
-      ? articles
-      : articles.filter((a) => a.source === activeSource.name);
+  /* Par NOM caché, et non par nom montré : un article dont la
+     source n'est pas reconnue reste visible. */
+  const listed = useMemo(() => {
+    const hiddenNames = new Set(sources.filter((s) => hidden.includes(s.id)).map((s) => s.name));
+    return hiddenNames.size === 0 ? articles : articles.filter((a) => !hiddenNames.has(a.source));
+  }, [articles, sources, hidden]);
+
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const isSearching = words.length > 0;
+
+  const visibleArticles = isSearching
+    ? listed.filter((a) => {
+        const text = fold(`${a.title} ${a.source} ${a.excerpt || ''}`);
+        return words.every((w) => text.includes(w));
+      })
+    : listed;
+
+  const blocks = useMemo(() => composeBlocks(listed), [listed]);
+
+  const pendingCount = pending.filter(
+    (a) => !sources.some((s) => s.name === a.source && hidden.includes(s.id))
+  ).length;
+
+  const sourcesTitle = showsAll
+    ? 'Toutes les sources'
+    : shownSources.length === 0
+      ? 'Aucune source'
+      : shownSources.length <= 2
+        ? shownSources.map((s) => s.label || s.name).join(', ')
+        : `${shownSources.length} sources sur ${sources.length}`;
 
   const currentIndex = selected
     ? visibleArticles.findIndex((a) => a.link === selected.link)
@@ -833,20 +782,61 @@ export default function FeedList() {
     );
   }
 
+  const readSet = new Set(readLinks);
+
+  const card = (kind, article) => (
+    <ArticleCard
+      key={article.link}
+      kind={kind}
+      article={article}
+      image={imageCache[article.link]}
+      isRead={readSet.has(article.link)}
+      onOpen={openArticle}
+    />
+  );
+
   return (
     <div ref={pullZoneRef}>
-      <Drawer
-        onSourcesChange={handleSourcesChange}
-        onOpenSource={openSource}
-        onPrefsChange={handlePrefsChange}
-      />
-      {/* Grand titre à gauche, comme l'app iOS (l'ancien titre
-          centré « TechFeed » disparaissait au défilement). */}
+      <Drawer onSourcesChange={handleSourcesChange} />
+
       <h1 className="ios-large-title tech-large-title">Actus</h1>
 
-      {pending.length > 0 && (
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder="Rechercher dans les actus"
+      />
+
+      <div className="dd-row">
+        <Dropdown title={sourcesTitle} label="Sources affichées" isActive={!showsAll} keepOpen>
+          {(close) => (
+            <>
+              <DropdownItem checked={showsAll} onSelect={toggleAllSources}>
+                Toutes les sources
+              </DropdownItem>
+              <DropdownDivider />
+              {sources.map((s) => (
+                <DropdownItem key={s.id} checked={!hidden.includes(s.id)} onSelect={() => toggleSource(s.id)}>
+                  {s.label || s.name}
+                </DropdownItem>
+              ))}
+              <DropdownDivider />
+              <DropdownItem
+                onSelect={() => {
+                  close();
+                  window.dispatchEvent(new CustomEvent('techfeed:open-drawer'));
+                }}
+              >
+                Gérer les sources…
+              </DropdownItem>
+            </>
+          )}
+        </Dropdown>
+      </div>
+
+      {pendingCount > 0 && (
         <button className="new-articles-pill" onClick={showPending}>
-          ↑ {pending.length} nouvel{pending.length > 1 ? 's' : ''} article{pending.length > 1 ? 's' : ''}
+          ↑ {pendingCount} {pendingCount > 1 ? 'nouveaux articles' : 'nouvel article'}
         </button>
       )}
 
@@ -862,74 +852,52 @@ export default function FeedList() {
         <span ref={spinnerRef} className="pull-spinner" />
       </div>
 
-      <div className="feed" ref={feedRef}>
-        {initialLoad && visibleArticles.length === 0 && (
-          <>
-            <div className="skeleton-card" />
-            <div className="skeleton-card" />
-            <div className="skeleton-card" />
-          </>
-        )}
-        {!initialLoad && visibleArticles.length === 0 && (
-          <p className="empty-state">Aucun article pour cette source pour l&apos;instant.</p>
-        )}
-        {visibleArticles.map((a) => (
-          <div
-            className={'card' + (readLinks.includes(a.link) ? ' read' : '')}
-            key={a.link}
-            style={{ '--tint': `var(--tint-${slug(a.source)})` }}
-            onClick={() => openArticle(a)}
-          >
-            <span className="unread-bar" />
-            <div className="card-row">
-              {/*
-                L'emplacement de la vignette est TOUJOURS rendu,
-                meme sans image. Le cache d'images se remplit en
-                differe (il vient du prechargement des articles) :
-                si la carte n'avait pas de case reservee, elle en
-                gagnait une soudainement et toute la liste se
-                decalait sous le doigt.
-              */}
-              <div className="card-thumb-slot">
-                {(a.thumbnail || imageCache[a.link]) && (
-                  <img
-                    className="card-thumb"
-                    src={proxiedThumb(
-                      a.thumbnail || imageCache[a.link]
-                    )}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    draggable={false}
-                    onError={(e) => {
-                      /*
-                        Image morte ou hotlink refuse : on la
-                        masque pour ne pas laisser l'icone de
-                        document casse. On MASQUE au lieu de
-                        retirer le noeud : le retirer du DOM
-                        derriere le dos de React le poussait a
-                        le reinserer au rendu suivant, l'image
-                        echouait a nouveau, et la carte
-                        clignotait en boucle.
-                      */
-                      e.currentTarget.style.visibility = 'hidden';
-                    }}
-                  />
-                )}
-              </div>
-              <div className="card-text">
-                <div className="card-title">{a.title}</div>
-                <div className="meta">{a.source}</div>
-              </div>
-            </div>
+      <div className="news-feed" ref={feedRef}>
+        {sources.length > 0 && shownSources.length === 0 ? (
+          <div className="ios-empty">
+            <strong>Aucune source cochée</strong>
+            <p>Coche au moins une source dans le menu, sous le titre.</p>
           </div>
-        ))}
+        ) : visibleArticles.length === 0 ? (
+          initialLoad ? (
+            <>
+              <div className="skeleton-card" />
+              <div className="skeleton-card" />
+              <div className="skeleton-card" />
+            </>
+          ) : (
+            <div className="ios-empty">
+              <strong>{isSearching ? 'Aucun résultat' : 'Aucun article'}</strong>
+              <p>
+                {isSearching
+                  ? 'Aucun article ne contient ces mots.'
+                  : 'Rien à afficher pour ces sources pour l’instant.'}
+              </p>
+            </div>
+          )
+        ) : isSearching ? (
+          <div className="news-rows">{visibleArticles.map((a) => card('row', a))}</div>
+        ) : (
+          blocks.map((block) => {
+            if (block.kind === 'day') {
+              return <h2 className="ios-section-title" key={block.key}>{block.title}</h2>;
+            }
+            if (block.kind === 'lead') return card('lead', block.items[0]);
+
+            return (
+              <div className={block.kind === 'pair' ? 'news-pair' : 'news-rows'} key={block.key}>
+                {block.items.map((a) => card(block.kind === 'pair' ? 'tile' : 'row', a))}
+              </div>
+            );
+          })
+        )}
       </div>
-      <button className="load-more-btn" onClick={loadMore} disabled={loadingMore}>
-        {loadingMore ? 'Chargement…' : 'Charger des articles plus anciens'}
-      </button>
-      <TabBar tabs={tabs} active={activeTab} onChange={changeTab} mode={tabMode} />
+
+      {!isSearching && visibleArticles.length > 0 && (
+        <button className="load-more-btn" onClick={loadMore} disabled={loadingMore}>
+          {loadingMore ? 'Chargement…' : 'Charger des articles plus anciens'}
+        </button>
+      )}
     </div>
   );
 }

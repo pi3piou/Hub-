@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useState } from 'react';
+
+import Dropdown, { DropdownItem } from '@/components/Dropdown';
+import { readFollowedSlugs } from '@/lib/animeResume';
 
 import {
   PlanningItem,
@@ -16,56 +14,30 @@ import {
   loadPlanning,
 } from '@/lib/planning';
 
-/* Slugs déjà suivis : favoris + historique */
-function readFollowed(): Set<string> {
-  const slugs = new Set<string>();
+/*
+ * PLANNING — les sorties de la semaine, une carte par jour,
+ * à partir d'aujourd'hui. Les jours passés tiennent en une
+ * ligne qui se déplie, comme les épisodes déjà vus d'une fiche.
+ */
 
-  for (const key of [
-    'anime_favorites',
-    'anime_history',
-  ]) {
-    try {
-      const raw = localStorage.getItem(key);
-
-      if (!raw) continue;
-
-      const parsed = JSON.parse(raw);
-
-      if (!Array.isArray(parsed)) continue;
-
-      for (const item of parsed) {
-        const slug =
-          typeof item === 'string'
-            ? item
-            : item?.slug;
-
-        if (slug) slugs.add(String(slug));
-      }
-    } catch {
-      // Rien
-    }
-  }
-
-  return slugs;
-}
+const ONLY_KEY = 'anime_planning_followed';
 
 export default function PlanningPage() {
-  const [items, setItems] = useState<
-    PlanningItem[]
-  >([]);
-
+  const [items, setItems] = useState<PlanningItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-
-  const [followed, setFollowed] = useState<
-    Set<string>
-  >(new Set());
-
-  const [onlyFollowed, setOnlyFollowed] =
-    useState(false);
+  const [followed, setFollowed] = useState<Set<string>>(new Set());
+  const [onlyFollowed, setOnlyFollowed] = useState(false);
+  const [showsPast, setShowsPast] = useState(false);
 
   useEffect(() => {
-    setFollowed(readFollowed());
+    setFollowed(new Set(readFollowedSlugs()));
+
+    try {
+      setOnlyFollowed(localStorage.getItem(ONLY_KEY) === '1');
+    } catch {
+      // Toutes les sorties, comme par défaut
+    }
 
     let active = true;
 
@@ -85,302 +57,124 @@ export default function PlanningPage() {
     };
   }, []);
 
-  /*
-   * Regroupement par jour, à partir de
-   * l'horodatage de chaque sortie.
-   * La semaine complète est affichée, les jours
-   * écoulés restent visibles mais estompés.
-   */
+  const choose = (only: boolean) => {
+    setOnlyFollowed(only);
+    try {
+      localStorage.setItem(ONLY_KEY, only ? '1' : '0');
+    } catch {
+      // Le choix vaudra pour cette visite
+    }
+  };
+
   const days = useMemo(() => {
-    const groups = new Map<
-      string,
-      PlanningItem[]
-    >();
+    const groups = new Map<string, PlanningItem[]>();
 
     for (const item of items) {
-      if (
-        onlyFollowed &&
-        !followed.has(item.slug)
-      ) {
-        continue;
-      }
+      if (onlyFollowed && !followed.has(item.slug)) continue;
 
-      const key = getPlanningDayKey(
-        item.releaseTs
-      );
-
-      const list = groups.get(key) || [];
-
-      list.push(item);
-
-      groups.set(key, list);
+      const key = getPlanningDayKey(item.releaseTs);
+      groups.set(key, [...(groups.get(key) || []), item]);
     }
 
-    return Array.from(groups.entries()).sort(
-      (a, b) => (a[0] < b[0] ? -1 : 1)
-    );
+    return Array.from(groups.entries())
+      .map(([key, list]) => ({ key, list: list.sort((a, b) => a.releaseTs - b.releaseTs) }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1));
   }, [items, onlyFollowed, followed]);
 
-  const today = new Date()
-    .toISOString()
-    .slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const past = days.filter((day) => day.key < today);
+  const coming = days.filter((day) => day.key >= today);
 
-  /*
-   * =======================================================
-   * ARRIVÉE SUR LE BON JOUR — les jours écoulés restent
-   * rendus au-dessus (on peut remonter les chercher), mais
-   * la page s'ouvre calée sur le premier jour encore à
-   * venir. On ne déplace rien s'il n'y a aucun jour passé
-   * au-dessus, sinon on masquerait l'en-tête pour rien.
-   *
-   * Le repositionnement est instantané et fait une seule
-   * fois : en `smooth` on verrait la page défiler toute
-   * seule à chaque ouverture, et sans le garde-fou elle
-   * resauterait au moindre changement de filtre.
-   * =======================================================
-   */
+  const title = onlyFollowed ? 'Mes séries' : 'Toutes les sorties';
 
-  const dayRefs = useRef<
-    Record<string, HTMLElement | null>
-  >({});
+  const dayCard = ({ key, list }: { key: string; list: PlanningItem[] }) => {
+    const label = formatPlanningDay(key);
 
-  const didAlignRef = useRef(false);
+    return (
+      <section key={key}>
+        <h2 className="ios-section-title">{label.charAt(0).toUpperCase() + label.slice(1)}</h2>
 
-  useEffect(() => {
-    if (didAlignRef.current) return;
-    if (loading || days.length === 0) return;
-
-    const firstUpcoming = days.findIndex(
-      ([key]) => key >= today
+        <div className="list-card">
+          {list.map((item) => (
+            <Link
+              key={`${item.slug}-${item.season}-${item.lang}-${item.releaseTs}`}
+              href={`/anime/${encodeURIComponent(item.slug)}?season=${item.season}`}
+              className={'anime-row' + (item.releaseTs * 1000 <= Date.now() ? ' is-past' : '')}
+            >
+              <span className="art">
+                {item.image && <img src={item.image} alt="" loading="lazy" />}
+              </span>
+              <span className="anime-row-text">
+                <strong>
+                  {followed.has(item.slug) && (
+                    <i role="img" aria-label="Suivie">
+                      ★{' '}
+                    </i>
+                  )}
+                  {item.title}
+                </strong>
+                <small>
+                  {formatPlanningTime(item.releaseTs)} · {item.lang.toUpperCase()} · Saison {item.season}
+                </small>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
     );
-
-    if (firstUpcoming <= 0) {
-      didAlignRef.current = true;
-      return;
-    }
-
-    const key = days[firstUpcoming][0];
-
-    window.requestAnimationFrame(() => {
-      const el = dayRefs.current[key];
-
-      if (!el) return;
-
-      const top =
-        el.getBoundingClientRect().top +
-        window.scrollY -
-        12;
-
-      window.scrollTo({ top, behavior: 'auto' });
-
-      didAlignRef.current = true;
-    });
-  }, [days, loading, today]);
-
-  /*
-   * Le filtre flottant réserve de la place en bas de page :
-   * sans cette classe, il recouvrirait la dernière ligne de
-   * la liste, qu'on ne pourrait plus jamais atteindre.
-   */
-
-  const showFilter = followed.size > 0;
+  };
 
   return (
-    <main
-      className={
-        showFilter
-          ? 'page has-floating-filter'
-          : 'page'
-      }
-    >
+    <main className="page anime-list-page">
+      <div className="dd-row">
+        <Dropdown title={title} label="Sorties affichées" isActive={onlyFollowed}>
+          <DropdownItem checked={!onlyFollowed} onSelect={() => choose(false)}>
+            Toutes les sorties
+          </DropdownItem>
+          <DropdownItem checked={onlyFollowed} onSelect={() => choose(true)}>
+            Mes séries
+          </DropdownItem>
+        </Dropdown>
+      </div>
 
-      <header className="simple-header">
-
-        <div className="title-row">
-
-          <div>
-
-            <span className="eyebrow">
-              CETTE SEMAINE
-            </span>
-
-            <h1>Planning</h1>
-
-          </div>
-
-          {items.length > 0 && (
-            <span className="count-badge">
-              {items.length}
-            </span>
-          )}
-
-        </div>
-
-      </header>
-
-      {loading && (
-        <div className="planning-day">
-
-          <div className="skeleton skeleton-line short" />
-
-          <div className="skeleton skeleton-block" />
-
-        </div>
-      )}
+      {loading && <div className="skeleton-card is-lead" />}
 
       {!loading && error && (
-        <div className="empty-card">
-
-          <div className="empty-icon">⚠️</div>
-
-          <h3>Planning indisponible</h3>
-
-          <p>
-            La source n&apos;a pas répondu.
-            Réessaie plus tard.
-          </p>
-
+        <div className="ios-empty">
+          <strong>Planning indisponible</strong>
+          <p>La source n’a pas répondu. Réessaie plus tard.</p>
         </div>
       )}
 
       {!loading && !error && days.length === 0 && (
-        <div className="empty-card">
-
-          <div className="empty-icon">◷</div>
-
-          <h3>Aucune sortie</h3>
-
+        <div className="ios-empty">
+          <strong>{onlyFollowed ? 'Rien cette semaine' : 'Planning vide'}</strong>
           <p>
             {onlyFollowed
-              ? 'Aucun de tes animes ne sort cette semaine.'
-              : 'Le planning est vide pour le moment.'}
+              ? 'Aucune de tes séries ne sort cette semaine.'
+              : 'Rien n’a été publié pour l’instant.'}
           </p>
-
         </div>
       )}
 
-      {days.map(([key, list]) => (
-        <section
-          className={
-            key < today
-              ? 'planning-day is-past'
-              : 'planning-day'
-          }
-          key={key}
-          ref={(el) => {
-            dayRefs.current[key] = el;
-          }}
-        >
-
-          <div className="planning-day-title">
-
-            <h2>{formatPlanningDay(key)}</h2>
-
-            <span>{list.length}</span>
-
-          </div>
-
-          <div className="planning-list">
-
-            {list.map((item) => {
-
-              const isFollowed = followed.has(
-                item.slug
-              );
-
-              const isReleased =
-                item.releaseTs * 1000 <=
-                Date.now();
-
-              return (
-                <Link
-                  key={`${item.slug}-${item.season}-${item.lang}-${item.releaseTs}`}
-                  href={`/anime/${encodeURIComponent(
-                    item.slug
-                  )}?season=${item.season}`}
-                  className={
-                    isFollowed
-                      ? 'planning-card is-followed'
-                      : 'planning-card'
-                  }
-                >
-
-                  <div className="planning-cover">
-
-                    {item.image && (
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                      />
-                    )}
-
-                  </div>
-
-                  <div className="planning-info">
-
-                    <strong>{item.title}</strong>
-
-                    <span>
-                      Saison {item.season}
-                      {' · '}
-                      {item.lang.toUpperCase()}
-                    </span>
-
-                  </div>
-
-                  <div className="planning-time">
-
-                    <strong>
-                      {formatPlanningTime(
-                        item.releaseTs
-                      )}
-                    </strong>
-
-                    <small>
-                      {isReleased
-                        ? 'Sorti'
-                        : 'À venir'}
-                    </small>
-
-                  </div>
-
-                </Link>
-              );
-            })}
-
-          </div>
-
-        </section>
-      ))}
-
-      {/*
-        Filtre flottant — reste accessible quel que soit le
-        défilement, posé au-dessus de la barre d'onglets.
-      */}
-
-      {showFilter && (
-        <div className="floating-filter">
-
+      {past.length > 0 && (
+        <div className="list-card">
           <button
             type="button"
-            className={
-              onlyFollowed
-                ? 'filter-chip is-active'
-                : 'filter-chip'
-            }
-            onClick={() =>
-              setOnlyFollowed(!onlyFollowed)
-            }
+            className={'fold-row' + (showsPast ? ' is-open' : '')}
+            aria-expanded={showsPast}
+            onClick={() => setShowsPast(!showsPast)}
           >
-            {onlyFollowed
-              ? 'Tous les animes'
-              : 'Uniquement mes animes'}
+            <span>{past.length === 1 ? '1 jour passé' : `${past.length} jours passés`}</span>
+            <svg viewBox="0 0 12 8" aria-hidden="true">
+              <path d="M1.5 1.5 6 6l4.5-4.5" />
+            </svg>
           </button>
-
         </div>
       )}
 
+      {showsPast && past.map(dayCard)}
+      {coming.map(dayCard)}
     </main>
   );
 }

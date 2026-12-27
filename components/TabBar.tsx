@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
  * Comme sur iOS 26, elle se réduit quand on fait défiler vers
  * le bas (libellés masqués) et revient dès qu'on remonte.
  *
- * Les sous-sections d'Anime (Catalogue / Planning / Biblio)
+ * Les sous-sections d'Anime (À suivre / Planning / Biblio)
  * vivent DANS l'onglet, en haut de page (voir Navbar.tsx).
  * =========================================================
  */
@@ -112,6 +112,11 @@ export default function TabBar() {
             href={tab.href}
             className={'ios-tab' + (active ? ' is-active' : '')}
             aria-current={active ? 'page' : undefined}
+            /* Déjà dans l'onglet : la page décide (Actus revient
+               à sa liste, ou en haut). */
+            onClick={() => {
+              if (pathname === tab.href) window.dispatchEvent(new CustomEvent('hub:tab-again'));
+            }}
           >
             <span className="ios-tab-icon">{tab.icon}</span>
             <span className="ios-tab-label">{tab.label}</span>

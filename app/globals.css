@@ -6655,118 +6655,21 @@ body {
 .tech-page {
   position: relative;
   max-width: 640px;
-  padding-top: calc(66px + env(safe-area-inset-top));
+  padding-top: calc(22px + env(safe-area-inset-top));
 }
 
 .tech-large-title {
   margin: 0 0 14px 2px;
 }
 
-/* Le tiroir (sources, lecture) s'ouvre par un rond à droite
-   du grand titre, et défile avec lui. */
-/* Une ancienne règle masquait ce bouton (le menu « hamburger »
-   du hub le remplaçait). Ce menu n'existe plus : il revient. */
-.tech-page .menu-btn {
-  position: absolute;
-  top: calc(66px + env(safe-area-inset-top));
-  right: var(--page-pad);
-  left: auto;
-  width: 42px;
-  height: 42px;
-  overflow: visible;
-  clip-path: none;
-  opacity: 1;
-  pointer-events: auto;
-  color: var(--text);
+.tech-page .load-more-btn {
+  margin-top: 20px;
+  border-radius: 999px;
 }
 
-/* Les puces de sources passent en HAUT, comme dans l'app : en
-   bas, elles se battaient avec la barre d'onglets. */
-.tech-page .tab-bar {
-  top: calc(10px + env(safe-area-inset-top));
-  bottom: auto;
-}
-
-.tech-page .feed {
-  gap: 12px;
-}
-
-.tech-page .card {
-  padding: 14px;
-  border: 0.5px solid var(--ios-hairline);
-  border-radius: 22px;
+.new-articles-pill {
   background: var(--ios-card);
   box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.tech-page .card .unread-bar {
-  display: none;
-}
-
-/* Le titre à gauche, la vignette à droite. */
-.tech-page .card-row {
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 14px;
-}
-
-.tech-page .card-thumb-slot {
-  flex: none;
-  width: 86px;
-  height: 86px;
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--ios-card-inset);
-}
-
-.tech-page .card-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 0;
-}
-
-.tech-page .card-title {
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.2px;
-}
-
-.tech-page .card .meta {
-  margin-top: 6px;
-  color: var(--tint, var(--text-muted));
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.tech-page .card.read {
-  opacity: 0.6;
-}
-
-/* La une : grande image au-dessus du titre. */
-.tech-page .feed > .card:first-child .card-row {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.tech-page .feed > .card:first-child .card-thumb-slot {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  border-radius: 16px;
-}
-
-.tech-page .feed > .card:first-child .card-title {
-  font-family: ui-serif, 'New York', Georgia, serif;
-  font-size: 21px;
-  font-weight: 700;
-}
-
-.tech-page .load-more-btn {
-  border-radius: 999px;
 }
 
 /* ---------- Solaire ---------- */
@@ -6785,4 +6688,1195 @@ body {
   border: 0.5px solid var(--ios-hairline);
   border-radius: var(--ios-radius);
   background: var(--ios-card);
+}
+
+/* =========================================================
+   REFONTE « JOURNAL » 12/2026 — Accueil, Actus, Anime
+
+   Mêmes pièces partout : titre de section, menu déroulant
+   (texte gris + chevron), grande carte, tuiles deux par deux,
+   carte de lignes.
+   ========================================================= */
+
+.anime-list-page,
+.hub-page {
+  max-width: 640px;
+}
+
+/* Remise à zéro commune aux boutons qui sont des cartes ou
+   des lignes. */
+.news-lead,
+.news-tile,
+.news-row,
+.day-line,
+.fold-row,
+.episode-open,
+.episode-check,
+.episode-gap,
+.row-delete,
+.source-toggle,
+.dd-trigger,
+.dd-item {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(.news-lead, .news-tile, .news-row, .day-line, .fold-row, .episode-open, .episode-check, .episode-gap, .row-delete,
+  .dd-trigger, .dd-item, .ios-link, .ios-segment, .ios-tab, .anime-row, .next-release, .resume-lead, .resume-tile,
+  .resume-row, .library-grid > a, .resume-scroll > a, .sheet-close):focus-visible {
+  outline: 2px solid var(--ios-blue);
+  outline-offset: 2px;
+}
+
+.ios-section-title {
+  margin: 0;
+  padding: 10px 4px 0;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+.ios-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ios-section-head > span {
+  padding-right: 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ios-link {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ios-blue);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+:root[data-theme='light'] {
+  --ios-blue: #2f6fe0;
+}
+
+.ios-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 60px 24px;
+  text-align: center;
+}
+
+.ios-empty strong {
+  font-size: 18px;
+}
+
+.ios-empty p {
+  max-width: 320px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.ios-card-note {
+  margin: 0;
+  padding: var(--ios-pad);
+  border: 0.5px solid var(--ios-hairline);
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.skeleton-card {
+  margin: 0;
+  border: 0;
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.skeleton-card.is-lead {
+  height: 320px;
+}
+
+.skeleton-card.is-line {
+  height: 66px;
+}
+
+/* ---------- Recherche ---------- */
+
+.ios-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--ios-card-inset);
+}
+
+.ios-search svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* 16px : en dessous, iOS zoome sur le champ. */
+.ios-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.ios-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.ios-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--ios-blue);
+}
+
+.ios-search button {
+  width: 32px;
+  height: 42px;
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 20px;
+}
+
+/* ---------- Menu déroulant ---------- */
+
+.dd-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 0 4px;
+}
+
+.dd {
+  position: relative;
+}
+
+.dd.is-open {
+  z-index: 95;
+}
+
+.dd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.dd-trigger.is-active {
+  color: var(--ios-blue);
+}
+
+.dd-trigger svg,
+.fold-row svg {
+  flex: none;
+  width: 11px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s ease;
+}
+
+.dd.is-open .dd-trigger svg,
+.fold-row.is-open svg {
+  transform: rotate(180deg);
+}
+
+.dd-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: -6px;
+  width: max-content;
+  min-width: 230px;
+  max-width: min(320px, calc(100vw - 40px));
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0;
+  border: 0.5px solid var(--nav-hairline-strong);
+  border-radius: 20px;
+  background: var(--dd-bg);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.35);
+}
+
+:root {
+  --dd-bg: #232327;
+}
+
+:root[data-theme='light'] {
+  --dd-bg: #ffffff;
+}
+
+:root[data-theme='light'] .dd-menu {
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.dd-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 18px 6px 14px;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.dd-item:active,
+.dd-item:focus-visible {
+  background: var(--ios-card-inset);
+}
+
+.dd-item:disabled {
+  opacity: 0.4;
+}
+
+.dd-check {
+  flex: none;
+  width: 18px;
+  font-weight: 700;
+}
+
+.dd-divider {
+  margin: 6px 0;
+  border-top: 0.5px solid var(--ios-hairline);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.dd-divider:not(:empty) {
+  padding: 10px 18px 0 40px;
+}
+
+/* ---------- Articles : carte, tuile, ligne ---------- */
+
+.tech-page .dd-row {
+  margin: 4px 0 6px;
+}
+
+.news-feed,
+.front-page,
+.resume-feed {
+  display: grid;
+  gap: 12px;
+}
+
+.news-feed .ios-section-title:not(:first-child) {
+  padding-top: 18px;
+}
+
+.news-lead,
+.news-tile,
+.news-rows,
+.resume-lead,
+.resume-tile,
+.resume-row,
+.list-card {
+  overflow: hidden;
+  border: 0.5px solid var(--ios-hairline);
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.news-lead,
+.news-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.news-pair,
+.resume-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.news-thumb {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: var(--ios-card-inset);
+}
+
+.news-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.news-lead .news-thumb {
+  width: 100%;
+  aspect-ratio: 2;
+}
+
+.news-tile .news-thumb {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+
+.news-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.news-lead .news-text {
+  padding: 14px var(--ios-pad) var(--ios-pad);
+}
+
+.news-tile .news-text {
+  flex: 1;
+  padding: 12px;
+}
+
+.news-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: ui-serif, 'New York', Georgia, serif;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+}
+
+.news-lead .news-title {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.22;
+  -webkit-line-clamp: 5;
+}
+
+.news-tile .news-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  -webkit-line-clamp: 5;
+}
+
+.news-row .news-title {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.32;
+  -webkit-line-clamp: 3;
+}
+
+.news-meta {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.news-row {
+  position: relative;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px var(--ios-pad);
+}
+
+.news-row .news-text {
+  flex: 1;
+}
+
+.news-row .news-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+}
+
+/* Le filet part du texte, comme dans les listes d'iOS. */
+.news-row + .news-row::before,
+.anime-row + .anime-row::before,
+.history-row + .history-row::before,
+.fold-row + div::before,
+.list-card > div + div::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--ios-pad);
+  height: 0.5px;
+  background: var(--ios-hairline);
+  content: '';
+}
+
+/* Un article lu reste là, en gris. */
+.is-read .news-title {
+  color: var(--text-muted);
+}
+
+.is-read .news-thumb {
+  opacity: 0.6;
+}
+
+/* ---------- Accueil ---------- */
+
+.ios-home-header > div {
+  min-width: 0;
+}
+
+.day-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.day-line:disabled {
+  cursor: default;
+}
+
+.day-line strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ios-home-header {
+  margin-bottom: 12px;
+}
+
+.front-page .ios-link {
+  justify-self: end;
+}
+
+.resume-strip {
+  margin: 6px 0 20px;
+}
+
+.resume-scroll {
+  display: flex;
+  gap: 12px;
+  margin: 10px calc(-1 * var(--page-pad)) 0;
+  padding: 0 var(--page-pad);
+  overflow-x: auto;
+  scroll-padding-left: var(--page-pad);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.resume-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.resume-scroll > a {
+  flex: 0 0 220px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.resume-scroll strong,
+.resume-scroll small {
+  display: block;
+  overflow: hidden;
+  padding: 0 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume-scroll strong {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.resume-scroll small {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.resume-scroll .art,
+.library-grid .art {
+  border-radius: 18px;
+}
+
+/* ---------- Feuille du bas (météo) ---------- */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  animation: sheet-fade 0.2s ease;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 22px calc(28px + env(safe-area-inset-bottom));
+  border-radius: 32px 32px 0 0;
+  animation: sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 700px) {
+  .sheet-backdrop {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: 32px;
+  }
+}
+
+@keyframes sheet-fade {
+  from { opacity: 0; }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(60px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop,
+  .sheet {
+    animation: none;
+  }
+}
+
+.sheet-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.weather-sheet {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-now {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-right: 40px;
+}
+
+.weather-now > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weather-now strong {
+  font-size: 17px;
+}
+
+.weather-now span {
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.weather-now .weather-temp {
+  font-size: 64px;
+  font-weight: 200;
+  line-height: 1;
+  opacity: 1;
+}
+
+.weather-side {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.weather-now .weather-icon {
+  font-size: 46px;
+  line-height: 1.2;
+}
+
+.weather-solar {
+  margin: 16px 0 0;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  font-size: 14px;
+}
+
+.weather-when {
+  display: block;
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.weather-hours {
+  display: flex;
+  gap: 18px;
+  margin: 16px -22px 12px;
+  padding: 0 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.weather-hours > div {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 6px;
+}
+
+.weather-hours small {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.weather-hours em,
+.weather-day em {
+  color: #bfe4ff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.weather-day {
+  display: grid;
+  grid-template-columns: 44px 28px 40px 32px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.18);
+  font-size: 15px;
+}
+
+.weather-day > :nth-child(4),
+.weather-day > :last-child {
+  text-align: right;
+}
+
+.weather-day i {
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.weather-day b {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #73ccff, #ffbf4d);
+}
+
+/* ---------- Anime : en-tête commun ---------- */
+
+.anime-head,
+.anime-results {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(18px + env(safe-area-inset-top)) var(--page-pad) 0;
+}
+
+.anime-head .ios-large-title {
+  padding-left: 2px;
+}
+
+.anime-results {
+  padding-top: 8px;
+  padding-bottom: var(--ios-tabbar-space);
+}
+
+/* Une recherche prend la place de la page. */
+[data-anime-search] .anime-list-page {
+  display: none;
+}
+
+.ios-segmented-wrap {
+  max-width: 640px;
+  margin: 0 auto;
+  background: linear-gradient(var(--bg) 80%, transparent);
+}
+
+.ios-segmented {
+  max-width: none;
+}
+
+/* La pastille active se détache aussi en sombre. */
+:root:not([data-theme='light']) .ios-segment.is-active {
+  background: #3a3a40;
+}
+
+.anime-list-page {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding-top: 6px;
+}
+
+.anime-list-page > section,
+.list-card {
+  display: grid;
+  min-width: 0;
+}
+
+.anime-list-page > section {
+  gap: 12px;
+}
+
+/* ---------- Anime : images et lignes ---------- */
+
+.art {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--ios-card-inset);
+}
+
+.art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.art-play {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.art-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.art-progress b {
+  display: block;
+  height: 100%;
+  background: #619eff;
+}
+
+.next-release {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 0.5px solid var(--ios-hairline);
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.next-release > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.next-release strong,
+.next-release small {
+  display: block;
+}
+
+.next-release strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.next-release small {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.next-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  color: var(--text-muted);
+  font-size: 18px;
+}
+
+.next-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.resume-lead,
+.resume-tile {
+  display: block;
+}
+
+.resume-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+}
+
+.resume-row .art {
+  width: 120px;
+  border-radius: 12px;
+}
+
+.resume-text {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.resume-lead .resume-text {
+  padding: 14px var(--ios-pad) var(--ios-pad);
+}
+
+.resume-tile .resume-text {
+  padding: 12px;
+}
+
+.resume-text strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.28;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.resume-lead .resume-text strong {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.resume-text small {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.anime-row {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px var(--ios-pad);
+}
+
+.anime-row .art {
+  width: 96px;
+  border-radius: 12px;
+}
+
+.anime-row-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.anime-row-text strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.28;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.anime-row-text strong i {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.anime-row-text small {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.anime-row.is-past {
+  opacity: 0.5;
+}
+
+.history-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.row-delete {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  color: var(--text-muted);
+  font-size: 20px;
+  text-align: center;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.stat-row > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 6px;
+  border: 0.5px solid var(--ios-hairline);
+  border-radius: var(--ios-radius);
+  background: var(--ios-card);
+}
+
+.stat-row strong {
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px 12px;
+}
+
+.library-grid > a {
+  min-width: 0;
+}
+
+.library-grid strong {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.library-grid small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ---------- Fiche : épisodes ---------- */
+
+.episodes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 24px;
+}
+
+.episodes .season-player {
+  margin: 6px 0 10px;
+}
+
+.list-card > div {
+  position: relative;
+}
+
+.fold-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 calc(var(--ios-pad) + 6px) 0 var(--ios-pad);
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.episode-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.episode-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 52px;
+  padding-left: var(--ios-pad);
+  font-size: 15px;
+}
+
+.episode-open > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-open small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.is-watched .episode-open {
+  color: var(--text-muted);
+}
+
+.is-next .episode-open > span,
+.is-playing .episode-open > span {
+  font-weight: 650;
+}
+
+.is-playing .episode-open,
+.is-playing .episode-open small,
+.episode-gap {
+  color: var(--ios-blue);
+}
+
+.episode-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+}
+
+.episode-check span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--text-dim);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.is-watched .episode-check span {
+  border-color: var(--ios-blue);
+  background: var(--ios-blue);
+}
+
+.episode-gap {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--ios-pad) 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.episodes-loading {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 600px;
+  padding-top: 40px;
+}
+
+/* ---------- Tiroir des sources ---------- */
+
+.source-toggle {
+  display: flex;
+  width: 100%;
+  padding: 12px 2px;
+}
+
+/* Fond plein : au travers, la liste rendait le texte illisible. */
+.drawer {
+  background: var(--dd-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.add-hint {
+  color: var(--text-muted);
+}
+
+.source-toggle .source-name {
+  font-size: 16px;
+}
+
+.source-toggle .source-more {
+  color: var(--text-muted);
 }

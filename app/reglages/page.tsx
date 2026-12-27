@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import ProfileCard from '@/components/ProfileCard';
+import { FONT_SIZES, loadFontSize, saveFontSize } from '@/lib/techfeed/prefs';
 
 /*
  * =========================================================
@@ -41,7 +42,11 @@ export default function SettingsPage() {
   const router = useRouter();
   const [theme, setTheme] = useState<Theme>('dark');
 
+  const [fontSize, setFontSize] = useState('medium');
+
   useEffect(() => {
+    setFontSize(loadFontSize());
+
     try {
       const stored = localStorage.getItem(THEME_KEY);
       if (stored === 'auto' || stored === 'light' || stored === 'dark') setTheme(stored);
@@ -103,9 +108,29 @@ export default function SettingsPage() {
         <h2 className="ios-group-title">Actus</h2>
         <div className="ios-card">
           <button type="button" className="ios-row is-button" onClick={openSources}>
-            <span>Sources et lecture</span>
+            <span>Gérer les sources</span>
             <span className="ios-chevron">›</span>
           </button>
+          <div className="ios-row">
+            <span>Texte</span>
+            <div className="ios-mini-segmented" role="radiogroup" aria-label="Taille du texte des articles">
+              {FONT_SIZES.map((size) => (
+                <button
+                  key={size.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={fontSize === size.id}
+                  className={fontSize === size.id ? 'is-active' : ''}
+                  onClick={() => {
+                    setFontSize(size.id);
+                    saveFontSize(size.id);
+                  }}
+                >
+                  {size.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
