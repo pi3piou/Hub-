@@ -13,6 +13,34 @@ export const dynamic = 'force-dynamic';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
+async function download(address) {
+  try {
+    const res = await fetch(address, {
+      headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
+      redirect: 'follow',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? await res.text() : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/*
+ * Certains sites (KultureGeek) gardent une vieille copie de leur
+ * flux et la redonnent pendant des heures : un article tout
+ * juste publié n'apparaissait pas dans le Hub. Un paramètre qui
+ * change toutes les cinq minutes les oblige à donner la version
+ * à jour. Si un site le refuse, on reprend l'adresse normale.
+ */
+async function loadFeed(target) {
+  const stamp = Math.floor(Date.now() / 300000);
+  const fresh = await download(target + (target.includes('?') ? '&' : '?') + 'hub=' + stamp);
+  if (/<(item|entry)[\s>]/.test(fresh)) return fresh;
+  return download(target);
+}
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const feedUrl = searchParams.get('url');
@@ -24,13 +52,8 @@ export async function GET(request) {
   const target = page > 1 ? feedUrl + (feedUrl.includes('?') ? '&' : '?') + 'paged=' + page : feedUrl;
 
   try {
-    const res = await fetch(target, {
-      headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
-      redirect: 'follow',
-      cache: 'no-store',
-    });
-    if (!res.ok) return Response.json({ articles: [] });
-    const xml = await res.text();
+    const xml = await loadFeed(target);
+    if (!xml) return Response.json({ articles: [] });
 
     /*
      * Sonde : &debug=vignettes
