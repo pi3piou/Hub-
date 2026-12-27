@@ -85,40 +85,6 @@ const Photo = memo(function Photo({ url }) {
   );
 });
 
-/* La vignette d'abord, la grande photo par-dessus quand elle
-   est prête : jamais de case vide entre les deux. */
-const Hero = memo(function Hero({ thumbnail, image }) {
-  const [ready, setReady] = useState('');
-
-  const show = (url, className) =>
-    url && (
-      <img
-        key={url}
-        className={className}
-        src={proxiedThumb(url)}
-        alt=""
-        draggable={false}
-        onLoad={() => className && setReady(url)}
-        onError={(e) => {
-          const img = e.currentTarget;
-          if (img.dataset.direct) {
-            img.style.visibility = 'hidden';
-            return;
-          }
-          img.dataset.direct = '1';
-          img.src = url;
-        }}
-      />
-    );
-
-  return (
-    <div className="rd-hero" aria-hidden="true">
-      {show(thumbnail || image, undefined)}
-      {thumbnail && image && image !== thumbnail && show(image, 'rd-hero-full' + (ready === image ? ' is-loaded' : ''))}
-    </div>
-  );
-});
-
 /* ---------- Vidéos ---------- */
 
 /* Le lecteur n'est chargé qu'au toucher. */
@@ -313,7 +279,7 @@ function Ring({ down }) {
 
 /* ---------- Page ---------- */
 
-function Reader({ article, content, image, loading, previous, next, direction, onStep, onClose }) {
+function Reader({ article, content, loading, previous, next, direction, onStep, onClose }) {
   const rootRef = useRef(null);
   const actions = useRef({});
   actions.current = { previous, next, onStep };
@@ -332,10 +298,9 @@ function Reader({ article, content, image, loading, previous, next, direction, o
     writePref('reader-justified', updated.justified ? '1' : '0');
   };
 
-  const hero = decodeEntities(image || article.thumbnail || '');
   const parsed = useMemo(
-    () => (content ? parseArticle(content, article.title, hero) : null),
-    [content, article.title, hero]
+    () => (content ? parseArticle(content, article.title) : null),
+    [content, article.title]
   );
   const hasText = Boolean(parsed && parsed.blocks.length > 0);
 
@@ -467,8 +432,6 @@ function Reader({ article, content, image, loading, previous, next, direction, o
       <div className="rd-backdrop" aria-hidden="true" />
 
       <article className="rd-page" key={article.link} data-from={direction || undefined} lang="fr">
-        <Hero thumbnail={decodeEntities(article.thumbnail || '')} image={hero} />
-
         <div className="rd-column">
           <div className="rd-kicker">
             <span>{article.source}</span>

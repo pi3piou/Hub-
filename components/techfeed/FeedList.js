@@ -646,7 +646,6 @@ export default function FeedList() {
       <Reader
         article={selected}
         content={fullContent}
-        image={imageCache[selected.link] || null}
         loading={loading}
         previous={at > 0 ? reading[at - 1] : null}
         next={at >= 0 ? reading[at + 1] || null : null}

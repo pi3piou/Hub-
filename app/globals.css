@@ -7774,43 +7774,12 @@ body:has(.rd) .ios-tabbar {
   from { transform: translateY(-30vh); opacity: 0; }
 }
 
-.rd-hero {
-  position: relative;
-  height: 320px;
-  overflow: hidden;
-  background: var(--rd-inset);
-}
-
-.rd-hero img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.rd-hero-full {
-  opacity: 0;
-  transition: opacity 0.25s ease;
-}
-
-.rd-hero-full.is-loaded {
-  opacity: 1;
-}
-
-.rd-hero::after {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 140px;
-  background: linear-gradient(transparent, var(--rd-bg) 94%);
-  content: '';
-}
-
 .rd-column {
   position: relative;
   max-width: 640px;
-  margin: -40px auto 0;
-  padding: 0 16px calc(56px + env(safe-area-inset-bottom));
+  margin: 0 auto;
+  /* Le titre commence sous les deux boutons. */
+  padding: calc(74px + env(safe-area-inset-top)) 16px calc(56px + env(safe-area-inset-bottom));
 }
 
 .rd-kicker {
@@ -8359,10 +8328,7 @@ body:has(.rd) .ios-tabbar {
   transform: scale(1.12);
 }
 
-/* iPad et ordinateur : photo plus haute, sinon elle devient un
-   bandeau tout fin. */
 @media (min-width: 700px) {
-  .rd-hero { height: 440px; }
   .rd h1 { font-size: 32px; }
 }
 
