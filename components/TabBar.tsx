@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 
 /*
  * =========================================================
@@ -16,6 +17,11 @@ import { useEffect, useState } from 'react';
  *
  * Comme sur iOS 26, elle se réduit quand on fait défiler vers
  * le bas (libellés masqués) et revient dès qu'on remonte.
+ *
+ * La pilule glisse d'un onglet à l'autre. Sous le doigt, elle
+ * se soulève et grossit l'icône comme une loupe ; on peut
+ * aussi la faire glisser et relâcher sur l'onglet voulu.
+ * Un simple appui marche comme avant.
  *
  * Les sous-sections d'Anime (À suivre / Planning / Biblio)
  * vivent DANS l'onglet, en haut de page (voir Navbar.tsx).
@@ -75,6 +81,20 @@ const TABS: Tab[] = [
 
 export default function TabBar() {
   const pathname = usePathname() || '/';
+  const router = useRouter();
+  const navRef = useRef<HTMLElement | null>(null);
+  const press = useRef<{ id: number; x: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
+
+  /* Position de la pilule : sous le doigt, sinon sur l'onglet
+     choisi (sans attendre la page), sinon sur la page ouverte. */
+  const [finger, setFinger] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [lifted, setLifted] = useState(false);
+  const [gliding, setGliding] = useState(false);
+
+  const current = TABS.findIndex((tab) => tab.match(pathname));
+  const position = finger ?? chosen ?? current;
   const [compact, setCompact] = useState(false);
 
   useEffect(() => {
@@ -99,10 +119,102 @@ export default function TabBar() {
   // Pleine taille à chaque changement de page.
   useEffect(() => {
     setCompact(false);
+    setChosen(null);
   }, [pathname]);
 
+  /* La loupe reste visible le temps du trajet, puis se repose. */
+  useEffect(() => {
+    if (finger !== null || !gliding) return;
+    const rest = setTimeout(() => setLifted(false), 240);
+    const end = setTimeout(() => setGliding(false), 700);
+    return () => {
+      clearTimeout(rest);
+      clearTimeout(end);
+    };
+  }, [finger, gliding, chosen]);
+
+  const positionAt = (x: number) => {
+    const box = navRef.current!.getBoundingClientRect();
+    const raw = ((x - box.left) / box.width) * TABS.length - 0.5;
+    return Math.min(TABS.length - 1, Math.max(0, raw));
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLElement>) => {
+    if (press.current || e.button !== 0) return;
+    press.current = { id: e.pointerId, x: e.clientX, moved: false };
+    skipClick.current = false;
+    setFinger(Math.round(positionAt(e.clientX)));
+    setLifted(true);
+    setGliding(true);
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    const p = press.current;
+    if (!p || p.id !== e.pointerId) return;
+    if (!p.moved) {
+      if (Math.abs(e.clientX - p.x) < 8) return;
+      p.moved = true;
+      navRef.current!.setPointerCapture(e.pointerId);
+    }
+    setFinger(positionAt(e.clientX));
+  };
+
+  const onPointerEnd = (e: PointerEvent<HTMLElement>) => {
+    const p = press.current;
+    if (!p || p.id !== e.pointerId) return;
+    press.current = null;
+    setFinger(null);
+
+    if (e.type !== 'pointerup') return;
+
+    const index = Math.round(positionAt(e.clientX));
+
+    /* Simple appui : le lien fait la navigation. */
+    if (!p.moved) {
+      if (index !== current) setChosen(index);
+      return;
+    }
+
+    skipClick.current = true;
+    if (index !== current) {
+      setChosen(index);
+      router.push(TABS[index].href);
+    }
+  };
+
+  const content = (tab: Tab) => (
+    <>
+      <span className="ios-tab-icon">{tab.icon}</span>
+      <span className="ios-tab-label">{tab.label}</span>
+    </>
+  );
+
   return (
-    <nav className={'ios-tabbar' + (compact ? ' is-compact' : '')} aria-label="Navigation principale">
+    <nav
+      ref={navRef}
+      className={
+        'ios-tabbar' +
+        (compact ? ' is-compact' : '') +
+        (lifted ? ' is-lifted' : '') +
+        (gliding ? ' is-gliding' : '') +
+        (finger !== null && !Number.isInteger(finger) ? ' is-dragging' : '')
+      }
+      style={{ '--tab-pos': Math.max(0, position) } as CSSProperties}
+      aria-label="Navigation principale"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onPointerLeave={(e) => {
+        if (press.current && !press.current.moved) onPointerEnd(e);
+      }}
+      onClickCapture={(e) => {
+        if (!skipClick.current) return;
+        skipClick.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       {TABS.map((tab) => {
         const active = tab.match(pathname);
 
@@ -110,7 +222,8 @@ export default function TabBar() {
           <Link
             key={tab.href}
             href={tab.href}
-            className={'ios-tab' + (active ? ' is-active' : '')}
+            className="ios-tab"
+            draggable={false}
             aria-current={active ? 'page' : undefined}
             /* Déjà dans l'onglet : la page décide (Actus revient
                à sa liste, ou en haut). */
@@ -118,11 +231,24 @@ export default function TabBar() {
               if (pathname === tab.href) window.dispatchEvent(new CustomEvent('hub:tab-again'));
             }}
           >
-            <span className="ios-tab-icon">{tab.icon}</span>
-            <span className="ios-tab-label">{tab.label}</span>
+            {content(tab)}
           </Link>
         );
       })}
+
+      {/* La pilule porte sa propre copie des onglets, calée sur
+          ceux du dessous : c'est elle qui grossit. */}
+      {position >= 0 && (
+        <span className="ios-tab-lens" aria-hidden="true">
+          <span className="ios-tab-lens-row">
+            {TABS.map((tab) => (
+              <span key={tab.href} className="ios-tab">
+                {content(tab)}
+              </span>
+            ))}
+          </span>
+        </span>
+      )}
     </nav>
   );
 }

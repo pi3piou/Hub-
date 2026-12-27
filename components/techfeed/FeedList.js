@@ -784,6 +784,9 @@ export default function FeedList() {
 
   const readSet = new Set(readLinks);
 
+  /* Le premier écran, photos chargées d'office. */
+  const firstLinks = new Set(listed.slice(0, 8).map((a) => a.link));
+
   const card = (kind, article) => (
     <ArticleCard
       key={article.link}
@@ -791,6 +794,7 @@ export default function FeedList() {
       article={article}
       image={imageCache[article.link]}
       isRead={readSet.has(article.link)}
+      eager={firstLinks.has(article.link)}
       onOpen={openArticle}
     />
   );

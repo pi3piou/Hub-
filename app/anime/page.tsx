@@ -77,7 +77,7 @@ function ResumeCard({ kind, item }: { kind: 'lead' | 'tile' | 'row'; item: Resum
       className={`resume-${kind}`}
     >
       <span className="art">
-        {item.image && <img src={item.image} alt="" loading="lazy" />}
+        {item.image && <img src={item.image} alt="" loading={kind === 'row' ? 'lazy' : 'eager'} />}
         {ratio > 0 && (
           <i className="art-progress">
             <b style={{ width: `${ratio * 100}%` }} />

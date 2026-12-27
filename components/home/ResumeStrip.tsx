@@ -24,7 +24,7 @@ export default function ResumeStrip() {
         {items.map((item) => (
           <Link key={item.slug} href={episodeHref(item.slug, item.season, item.episode)}>
             <span className="art">
-              {item.image && <img src={item.image} alt="" loading="lazy" />}
+              {item.image && <img src={item.image} alt="" />}
               <i className="art-play" aria-hidden="true">
                 ▶
               </i>

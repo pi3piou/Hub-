@@ -59,12 +59,12 @@ export default function FrontPage() {
     <section className="front-page" aria-label="À la une">
       {front.length > 0 ? (
         <>
-          <ArticleCard kind="lead" article={front[0]} onOpen={open} />
+          <ArticleCard kind="lead" eager article={front[0]} onOpen={open} />
 
           {front.length > 1 && (
             <div className="news-pair">
               {front.slice(1).map((a) => (
-                <ArticleCard kind="tile" key={a.link} article={a} onOpen={open} />
+                <ArticleCard kind="tile" eager key={a.link} article={a} onOpen={open} />
               ))}
             </div>
           )}

@@ -6326,11 +6326,19 @@ body {
   left: 50%;
   bottom: calc(14px + env(safe-area-inset-bottom));
   z-index: 200;
+  --tab-w: 74px;
+  --tab-h: 52px;
+  --tab-pad: 6px;
+  --lens-bg: #414147;
   display: flex;
   gap: 2px;
-  padding: 6px;
+  padding: var(--tab-pad);
   border: 0.5px solid var(--nav-hairline-strong);
   border-radius: 999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   background: rgba(28, 28, 32, 0.55);
   box-shadow: inset 0 0.5px 0 var(--nav-sheen), 0 12px 34px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(22px) saturate(190%);
@@ -6340,6 +6348,7 @@ body {
 }
 
 :root[data-theme='light'] .ios-tabbar {
+  --lens-bg: #ffffff;
   background: rgba(255, 255, 255, 0.62);
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.9), 0 10px 30px rgba(0, 0, 0, 0.14);
 }
@@ -6350,22 +6359,74 @@ body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 74px;
-  height: 52px;
+  flex: none;
+  width: var(--tab-w);
+  height: var(--tab-h);
   border-radius: 999px;
   color: var(--text-muted);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition: width 0.3s ease, height 0.3s ease, background 0.2s ease, color 0.2s ease;
+  transition: width 0.3s ease, height 0.3s ease;
 }
 
-.ios-tab.is-active {
-  background: var(--nav-pill);
+/* La pilule qui glisse. Le contenu recule d'autant qu'elle
+   avance : les deux doivent garder la même transition. */
+.ios-tab-lens {
+  --lens-ease: 0.3s ease;
+  position: absolute;
+  top: var(--tab-pad);
+  left: var(--tab-pad);
+  width: var(--tab-w);
+  height: var(--tab-h);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--lens-bg);
+  pointer-events: none;
+  translate: calc(var(--tab-pos) * (var(--tab-w) + 2px)) 0;
+  scale: 1;
+  transition: translate var(--lens-ease), scale 0.32s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.3s ease,
+    height 0.3s ease, box-shadow 0.25s ease;
+}
+
+.ios-tab-lens-row {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  translate: calc(var(--tab-pos) * (var(--tab-w) + 2px) * -1) 0;
+  transition: translate var(--lens-ease);
+}
+
+.ios-tab-lens .ios-tab {
   color: var(--text);
 }
 
-.ios-tab:active {
-  transform: scale(0.94);
+.ios-tabbar.is-gliding .ios-tab-lens {
+  --lens-ease: 0.46s cubic-bezier(0.3, 1.28, 0.45, 1);
+}
+
+.ios-tabbar.is-dragging .ios-tab-lens {
+  --lens-ease: 0.08s linear;
+}
+
+.ios-tabbar.is-lifted .ios-tab-lens {
+  scale: 1.24;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 2px rgba(255, 255, 255, 0.16),
+    0 8px 22px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme='light'] .ios-tabbar.is-lifted .ios-tab-lens {
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 22px rgba(0, 0, 0, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-tab-lens,
+  .ios-tab-lens-row {
+    transition: none;
+  }
+
+  .ios-tabbar.is-lifted .ios-tab-lens {
+    scale: 1;
+  }
 }
 
 .ios-tab-icon svg {
@@ -6384,12 +6445,9 @@ body {
 
 /* Réduite au défilement : icônes seules, comme iOS 26. */
 .ios-tabbar.is-compact {
-  padding: 4px;
-}
-
-.ios-tabbar.is-compact .ios-tab {
-  width: 52px;
-  height: 40px;
+  --tab-w: 52px;
+  --tab-h: 40px;
+  --tab-pad: 4px;
 }
 
 .ios-tabbar.is-compact .ios-tab-label {

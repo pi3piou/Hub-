@@ -7,16 +7,23 @@ import { proxiedThumb, timeAgo } from '@/lib/techfeed/list';
  * Utilisées par Actus et par l'accueil.
  */
 
-function Thumb({ src }) {
+/*
+ * `eager` : photos visibles dès l'ouverture. En chargement
+ * différé, le navigateur les laisse parfois vides jusqu'au
+ * premier défilement. La clé repart d'une image neuve quand
+ * l'adresse change (sinon un échec passé la garde masquée).
+ */
+function Thumb({ src, eager }) {
   /* La case est TOUJOURS rendue, même sans image : sinon la
      page se décale quand une vignette arrive après coup. */
   return (
     <span className="news-thumb">
       {src && (
         <img
+          key={src}
+          loading={eager ? 'eager' : 'lazy'}
           src={proxiedThumb(src)}
           alt=""
-          loading="lazy"
           decoding="async"
           draggable={false}
           onError={(e) => {
@@ -41,7 +48,7 @@ function Thumb({ src }) {
   );
 }
 
-export function ArticleCard({ kind, article, image, isRead, onOpen }) {
+export function ArticleCard({ kind, article, image, isRead, eager, onOpen }) {
   const when = timeAgo(article.date);
 
   return (
@@ -51,7 +58,7 @@ export function ArticleCard({ kind, article, image, isRead, onOpen }) {
       data-link={article.link}
       onClick={() => onOpen(article)}
     >
-      <Thumb src={article.thumbnail || image} />
+      <Thumb src={article.thumbnail || image} eager={eager} />
       <span className="news-text">
         <span className="news-title">{article.title}</span>
         <span className="news-meta">
