@@ -70,6 +70,7 @@ export default function Dropdown({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +94,23 @@ export default function Dropdown({
     };
   }, [open]);
 
+  /* Pas la place en dessous : la page monte juste assez pour
+     montrer le menu entier, sans faire sortir le bouton. */
+  useEffect(() => {
+    const trigger = triggerRef.current;
+    const menu = menuRef.current;
+    if (!open || !trigger || !menu) return;
+
+    const bar = document.querySelector('.ios-tabbar')?.getBoundingClientRect();
+    const floor = (bar?.height ? bar.top : window.innerHeight) - 12;
+    const missing = menu.getBoundingClientRect().bottom - floor;
+    const room = trigger.getBoundingClientRect().top - 76;
+
+    if (missing > 0 && room > 0) {
+      window.scrollBy({ top: Math.min(missing, room), behavior: 'smooth' });
+    }
+  }, [open]);
+
   const close = () => setOpen(false);
 
   return (
@@ -113,7 +131,7 @@ export default function Dropdown({
       </button>
 
       {open && (
-        <div className="dd-menu" role="menu" aria-label={label} onClick={keepOpen ? undefined : close}>
+        <div ref={menuRef} className="dd-menu" role="menu" aria-label={label} onClick={keepOpen ? undefined : close}>
           {typeof children === 'function' ? children(close) : children}
         </div>
       )}

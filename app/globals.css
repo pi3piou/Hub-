@@ -1600,76 +1600,42 @@ a {
  * =========================================================
  * AFFICHE PLEIN ÉCRAN — façon fiche Apple TV+ : l'image
  * déborde de tout le cadre de la page (marges négatives),
- * le titre est écrit PAR-DESSUS via un dégradé, et deux
- * boutons ronds en verre (retour, favori) restent fixes à
- * l'écran quel que soit le défilement. `.hero-banner-frame`
+ * le titre est écrit PAR-DESSUS via un dégradé, et les deux
+ * boutons ronds (retour, favori) sont ceux du lecteur
+ * d'articles (`.rd-bar`, `.rd-button`). `.hero-banner-frame`
  * est l'élément que le scroll anime : étirement élastique
  * quand on tire vers le bas en haut de page, léger
  * rétrécissement en parallaxe quand on défile vers le bas.
  * =========================================================
  */
 
-.hero-float-buttons {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top, 14px));
-  left: 0;
-  right: 0;
-  z-index: 60;
-  display: flex;
-  justify-content: space-between;
-  padding: 0 var(--page-pad);
-  pointer-events: none;
-}
-
-.hero-round-button {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 50%;
-  background: rgba(28, 28, 32, 0.55);
-  color: #fff;
-  font-size: 18px;
-  line-height: 1;
-  backdrop-filter: blur(var(--blur-md)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(180%);
-  pointer-events: auto;
-  transition: transform var(--ease-spring), background var(--ease);
-}
-
-.hero-round-button:active {
-  transform: scale(0.88);
-}
-
-.hero-round-button.is-favorite {
-  color: #ffd45c;
-}
-
+/* Le fond se fond vers le bas : le texte qui défile ne se
+   mélange ni au titre ni aux deux boutons. */
 .hero-compact-title {
   position: fixed;
-  top: max(14px, env(safe-area-inset-top, 14px));
-  left: 62px;
-  right: 62px;
-  z-index: 59;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
   overflow: hidden;
+  padding: calc(10px + env(safe-area-inset-top)) 72px 22px;
+  background: linear-gradient(var(--bg) 62%, transparent);
   color: var(--text);
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 38px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 44px;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0;
-  transform: translateY(-6px);
-  transition: opacity var(--ease), transform var(--ease);
+  visibility: hidden;
+  transition: opacity var(--ease), visibility var(--ease);
   pointer-events: none;
 }
 
 .hero-compact-title.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  visibility: visible;
 }
 
 .hero-banner {
@@ -1765,89 +1731,52 @@ a {
   pointer-events: auto;
 }
 
-.meta-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 8px;
-  pointer-events: auto;
-}
-
-.meta-pills span {
-  padding: 5px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: var(--radius-pill);
-  background: rgba(20, 20, 24, 0.45);
-  backdrop-filter: blur(var(--blur-sm));
-  -webkit-backdrop-filter: blur(var(--blur-sm));
-  color: #e6e6ea;
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.meta-pills span.is-status {
-  border-color: var(--accent-border);
-  background: var(--accent-tint);
-  color: var(--accent-light);
+.anime-facts {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
 }
 
 .hero-action {
   display: flex;
   width: 100%;
   margin: 0 0 16px;
-  min-height: 48px;
-  font-size: 13px;
+  min-height: 50px;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
     0 12px 30px rgba(0, 0, 0, 0.45);
 }
 
-/* Genres */
-
-.genre-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 20px;
-}
-
-.genre-badges span {
-  padding: 6px 12px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-pill);
-  background: var(--accent-tint);
-  color: var(--accent-light);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-
 /* Synopsis */
 
 .anime-synopsis {
-  padding: 17px;
-  margin-bottom: 26px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--glass-highlight-soft);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+  max-width: 640px;
+  padding: 0 4px;
 }
 
 .anime-synopsis p {
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .anime-synopsis p.is-clamped {
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.anime-synopsis .text-button {
+  min-height: 36px;
+  margin-top: 0;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .text-button {
@@ -6797,6 +6726,12 @@ body {
   font-size: 13px;
 }
 
+/* En tête de menu, il n'y a rien à séparer. */
+.dd-menu > :first-child .dd-divider:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
 .dd-divider:not(:empty) {
   padding: 10px 18px 0 40px;
 }
@@ -7559,10 +7494,53 @@ body {
   font-size: 12px;
 }
 
+/* ---------- Fiche anime ---------- */
+
+/* Comme dans un article : pas de barre d'onglets, elle cachait
+   le menu des saisons. */
+body:has(.anime-page) .ios-tabbar {
+  display: none;
+}
+
+.page.anime-page {
+  padding-top: 0 !important;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom)) !important;
+}
+
+/* L'affiche va d'un bord à l'autre, iPad compris. */
+.anime-page > .hero-banner,
+.anime-page > .skeleton-hero {
+  margin: 0 calc(50% - 50vw) 18px;
+}
+
+.rd-button.is-favorite {
+  color: #ffd45c;
+}
+
+.rd-button[aria-label='Favori']:not(.is-favorite) svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+.hero-action svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+/* Sous les deux boutons du haut. */
+.episodes,
+.episodes .season-player {
+  scroll-margin-top: calc(66px + env(safe-area-inset-top));
+}
+
 /* ---------- Fiche : épisodes ---------- */
 
 .episodes {
   display: grid;
+  align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin-top: 24px;

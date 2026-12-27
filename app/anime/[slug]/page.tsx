@@ -62,7 +62,16 @@ interface SeasonProgress {
   updatedAt: number;
 }
 
-const SYNOPSIS_LIMIT = 260;
+const SYNOPSIS_LIMIT = 140;
+
+/* La même flèche que dans le lecteur d'articles. */
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="is-line" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  );
+}
 const WATCH_DELAY = 60000;
 
 function readFavorites(): FavoriteItem[] {
@@ -294,6 +303,8 @@ function AnimeInfoPageContent({
     useState<number | null>(null);
 
   const [playerIndex, setPlayerIndex] = useState(0);
+
+  const episodesRef = useRef<HTMLElement | null>(null);
 
   const playerSectionRef =
     useRef<HTMLDivElement | null>(null);
@@ -663,6 +674,20 @@ function AnimeInfoPageContent({
     /* Nouvelle saison : le lecteur en cours se referme,
        il faut choisir un épisode de cette saison-ci. */
     setSelectedEpisode(null);
+
+    /* La liste monte en haut de l'écran : on VOIT la saison
+       changer. La hauteur minimale évite que la page
+       redescende quand la saison n'a que quelques épisodes. */
+    const section = episodesRef.current;
+    if (section) {
+      section.style.minHeight = 'calc(100svh - 72px)';
+      window.requestAnimationFrame(() =>
+        section.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        })
+      );
+    }
   };
 
   /*
@@ -1181,14 +1206,14 @@ function AnimeInfoPageContent({
     return (
       <main className="page anime-page">
 
-        <div className="hero-float-buttons">
+        <div className="rd-bar">
 
           <Link
             href="/anime"
-            className="hero-round-button"
+            className="rd-button"
             aria-label="Retour"
           >
-            ‹
+            <BackIcon />
           </Link>
 
         </div>
@@ -1244,6 +1269,18 @@ function AnimeInfoPageContent({
    * =======================================================
    */
 
+  /* Une ligne de texte, comme dans l'app. */
+  const facts = [
+    info.type,
+    info.year,
+    info.status,
+    seasonCount > 0 &&
+      `${seasonCount} saison${seasonCount > 1 ? 's' : ''}`,
+    filmCount > 0 &&
+      `${filmCount} film${filmCount > 1 ? 's' : ''}`,
+    totals.episodes > 0 && `${totals.episodes} épisodes`,
+  ].filter(Boolean);
+
   return (
     <main className="page anime-page">
 
@@ -1252,25 +1289,28 @@ function AnimeInfoPageContent({
           que soit le défilement, comme sur Apple TV+
           =================================================== */}
 
-      <div className="hero-float-buttons">
+      <div className="rd-bar">
 
         <Link
           href="/anime"
-          className="hero-round-button"
+          className="rd-button"
           aria-label="Retour"
         >
-          ‹
+          <BackIcon />
         </Link>
 
         <button
           type="button"
-          className={`hero-round-button ${
+          className={`rd-button ${
             favorite ? 'is-favorite' : ''
           }`}
           onClick={toggleFavorite}
           aria-label="Favori"
+          aria-pressed={favorite}
         >
-          {favorite ? '★' : '☆'}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12 3.2 2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.8-5.4 2.8 1-6-4.4-4.3 6.1-.9z" />
+          </svg>
         </button>
 
       </div>
@@ -1340,49 +1380,15 @@ function AnimeInfoPageContent({
             </div>
           )}
 
-          <div className="meta-pills">
+          {facts.length > 0 && (
+            <p className="anime-facts">{facts.join(' · ')}</p>
+          )}
 
-            {info.year && (
-              <span>{info.year}</span>
-            )}
-
-            {info.type && (
-              <span>{info.type}</span>
-            )}
-
-            {info.status && (
-              <span className="is-status">
-                {info.status}
-              </span>
-            )}
-
-            {seasonCount > 0 && (
-              <span>
-                {seasonCount}{' '}
-                {seasonCount > 1
-                  ? 'saisons'
-                  : 'saison'}
-              </span>
-            )}
-
-            {filmCount > 0 && (
-              <span>
-                {filmCount}{' '}
-                {filmCount > 1 ? 'films' : 'film'}
-              </span>
-            )}
-
-            {specialCount > 0 && (
-              <span>Épisodes spéciaux</span>
-            )}
-
-            {totals.episodes > 0 && (
-              <span>
-                {totals.episodes} épisodes
-              </span>
-            )}
-
-          </div>
+          {info.genres?.length > 0 && (
+            <p className="anime-facts">
+              {info.genres.slice(0, 4).join(', ')}
+            </p>
+          )}
 
         </div>
 
@@ -1405,24 +1411,13 @@ function AnimeInfoPageContent({
           )
         }
       >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 4.6v14.8c0 .8.9 1.3 1.6.8l11-7.4a1 1 0 0 0 0-1.6l-11-7.4c-.7-.5-1.6 0-1.6.8Z" />
+        </svg>
         {continueItem
-          ? `▶ Continuer · ${continueLabel}`
-          : '▶ Commencer'}
+          ? `Continuer · ${continueLabel}`
+          : 'Commencer'}
       </button>
-
-      {/* ===================================================
-          GENRES
-          =================================================== */}
-
-      {info.genres?.length > 0 && (
-        <div className="genre-badges">
-
-          {info.genres.map((genre) => (
-            <span key={genre}>{genre}</span>
-          ))}
-
-        </div>
-      )}
 
       {/* ===================================================
           SYNOPSIS
@@ -1430,10 +1425,6 @@ function AnimeInfoPageContent({
 
       {synopsis && (
         <section className="anime-synopsis">
-
-          <span className="section-eyebrow">
-            SYNOPSIS
-          </span>
 
           <p
             className={
@@ -1454,7 +1445,7 @@ function AnimeInfoPageContent({
             >
               {expanded
                 ? 'Réduire'
-                : 'Lire plus'}
+                : 'Voir plus'}
             </button>
           )}
 
@@ -1467,7 +1458,7 @@ function AnimeInfoPageContent({
           une ligne par épisode, comme dans l'app iOS.
           =================================================== */}
 
-      <section className="episodes">
+      <section className="episodes" ref={episodesRef}>
 
         <div className="ios-section-head">
           <h2 className="ios-section-title">Épisodes</h2>

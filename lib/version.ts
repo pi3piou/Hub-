@@ -5,4 +5,4 @@
  * À augmenter à CHAQUE modification, des deux côtés en même
  * temps : c'est ce qui permet aux Réglages de dire « à jour ».
  */
-export const HUB_VERSION = '2.2';
+export const HUB_VERSION = '2.3';
