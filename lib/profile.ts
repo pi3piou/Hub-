@@ -2,11 +2,14 @@
  * =========================================================
  * PROFIL — SYNCHRONISATION MULTI-APPAREILS
  *
- * Règle acceptée : pas de fusion, pas de résolution de
- * conflit. Au chargement, l'appareil récupère l'état du
- * serveur et écrase son état local. En arrière-plan, il
- * pousse son état local vers le serveur. Le dernier
- * appareil qui pousse a raison, point final.
+ * L'appareil retient l'état de la DERNIÈRE synchro. À chaque
+ * ouverture, retour dans l'app et mise en arrière-plan, il
+ * compare : ce qui a changé ici est envoyé, ce qui a changé
+ * ailleurs est récupéré. Avant, un appareil rouvert puis
+ * refermé renvoyait son vieil état et effaçait les épisodes
+ * vus entre-temps sur un autre.
+ *
+ * Même règle dans l'app iOS (`ProfileService.swift`).
  *
  * L'identifiant est choisi librement par l'utilisateur
  * (pseudo, "pierre-ipad", etc.) plutôt qu'un code imposé
@@ -166,7 +169,21 @@ function collectSyncedData(): Record<string, string> {
  * ce qui permet à une suppression (favori retiré,
  * historique effacé) de bien se propager.
  */
-function applySyncedData(data: Record<string, string>) {
+/* Faux si l'appareil n'a pas pu tout enregistrer. Ne jamais
+   retenir cet état : les données manquantes passeraient pour des
+   suppressions et disparaîtraient de tous les appareils. */
+function applySyncedData(data: Record<string, string>): boolean {
+  if (writeSyncedData(data)) return true;
+  /* Plus de place : les articles se retéléchargent, pas ça. */
+  try {
+    localStorage.removeItem('techfeed-article-cache-v2');
+  } catch {
+    return false;
+  }
+  return writeSyncedData(data);
+}
+
+function writeSyncedData(data: Record<string, string>): boolean {
   try {
     const toRemove: string[] = [];
 
@@ -185,8 +202,9 @@ function applySyncedData(data: Record<string, string>) {
     for (const [key, value] of Object.entries(data)) {
       localStorage.setItem(key, value);
     }
+    return true;
   } catch {
-    // localStorage indisponible
+    return false;
   }
 }
 
@@ -194,43 +212,156 @@ function applySyncedData(data: Record<string, string>) {
    RÉSEAU
    ========================================================= */
 
-export async function pullProfile(
-  code: string
-): Promise<boolean> {
+const BASE_KEY = 'hub_profile_base';
+
+type Synced = Record<string, string>;
+
+/* État de la dernière synchro réussie, pour CE profil. */
+function readBase(code: string): Synced | null {
+  try {
+    const base = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
+    return base?.code === code && base.data ? base.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBase(code: string, data: Synced) {
+  try {
+    localStorage.setItem(BASE_KEY, JSON.stringify({ code, data }));
+  } catch {
+    // Sans repère, la prochaine synchro reprend l'état du serveur
+  }
+}
+
+/* undefined : le serveur n'a pas répondu. null : profil vide. */
+async function download(code: string): Promise<Synced | null | undefined> {
   try {
     const response = await fetch(
-      `/api/profile?code=${encodeURIComponent(code)}`
+      `/api/profile?code=${encodeURIComponent(code)}`,
+      { cache: 'no-store' }
     );
-
-    if (!response.ok) return false;
-
     const json = await response.json();
+    if (!response.ok || json.error) return undefined;
+    return json.data || null;
+  } catch {
+    return undefined;
+  }
+}
 
-    /* Profil vide (première connexion) : rien à appliquer */
-    if (!json.data) return true;
-
-    applySyncedData(json.data);
-
-    return true;
+async function upload(code: string, data: Synced): Promise<boolean> {
+  try {
+    const body = JSON.stringify({ code, data });
+    const response = await fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      /* Laisse l'envoi finir si l'app se ferme (64 Ko maximum). */
+      keepalive: body.length < 60000,
+    });
+    const json = await response.json();
+    return response.ok && !json.error;
   } catch {
     return false;
   }
 }
 
+function sameData(a: Synced, b: Synced) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+/* Historique modifié des deux côtés : on réunit les séries, la
+   lecture la plus récente l'emporte. */
+function mergeHistory(base = '[]', local = '[]', remote = '[]') {
+  type Item = { slug: string; updatedAt: number };
+  try {
+    const read = (raw: string) =>
+      new Map<string, Item>((JSON.parse(raw) as Item[]).map((item) => [item.slug, item]));
+    const [before, here, there] = [read(base), read(local), read(remote)];
+    const merged: Item[] = [];
+    for (const slug of Array.from(new Set([...Array.from(here.keys()), ...Array.from(there.keys())]))) {
+      const a = here.get(slug);
+      const b = there.get(slug);
+      if (a && b) {
+        merged.push(a.updatedAt >= b.updatedAt ? a : b);
+        continue;
+      }
+      /* D'un seul côté : ajoutée là, ou retirée de l'autre ? */
+      const item = (a || b) as Item;
+      if (before.get(slug)?.updatedAt !== item.updatedAt) merged.push(item);
+    }
+    return JSON.stringify(merged.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20));
+  } catch {
+    return local;
+  }
+}
+
+export function mergeProfiles(base: Synced, local: Synced, remote: Synced): Synced {
+  const merged: Synced = { ...remote };
+  const keys = Array.from(new Set([...Object.keys(base), ...Object.keys(local)]));
+  for (const key of keys) {
+    if (local[key] === base[key]) continue;
+    if (key === 'anime_history' && remote[key] !== base[key]) {
+      merged[key] = mergeHistory(base[key], local[key], remote[key]);
+    } else if (key in local) {
+      merged[key] = local[key];
+    } else {
+      delete merged[key];
+    }
+  }
+  return merged;
+}
+
+let syncing: Promise<boolean> | null = null;
+
+/* Vrai si des données de cet appareil ont changé : la page
+   affichée doit les relire. */
+export function syncProfile(code: string): Promise<boolean> {
+  syncing ??= runSync(code).finally(() => {
+    syncing = null;
+  });
+  return syncing;
+}
+
+async function runSync(code: string): Promise<boolean> {
+  const remote = await download(code);
+  if (remote === undefined) return false;
+
+  const local = collectSyncedData();
+  const base = readBase(code);
+
+  /* Première synchro de cet appareil : le serveur a raison. */
+  const merged = !remote ? local : base ? mergeProfiles(base, local, remote) : remote;
+
+  const changed = !sameData(merged, local);
+  if (changed && !applySyncedData(merged)) return true;
+  if (remote) saveBase(code, remote);
+  if (!remote || !sameData(merged, remote)) {
+    if (await upload(code, merged)) saveBase(code, merged);
+  }
+  return changed;
+}
+
+/* « Récupérer » : l'état du serveur remplace celui d'ici. */
+export async function pullProfile(
+  code: string
+): Promise<boolean> {
+  const data = await download(code);
+  if (data === undefined) return false;
+  if (data) {
+    if (!applySyncedData(data)) return false;
+    saveBase(code, data);
+  }
+  return true;
+}
+
+/* « Envoyer » : l'état d'ici remplace celui du serveur. */
 export async function pushProfile(
   code: string
 ): Promise<boolean> {
-  try {
-    const data = collectSyncedData();
-
-    const response = await fetch('/api/profile', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, data }),
-    });
-
-    return response.ok;
-  } catch {
-    return false;
-  }
+  const data = collectSyncedData();
+  const ok = await upload(code, data);
+  if (ok) saveBase(code, data);
+  return ok;
 }

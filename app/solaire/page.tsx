@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import SolarNow from '@/components/SolarNow';
+
 /*
  * =============================================================
  * SOLAIRE — JOUR, MOIS, ANNÉE
@@ -215,6 +217,9 @@ export default function SolarPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [totals, setTotals] = useState<Totals | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  /* Augmente au retour dans l'app : la courbe se relit. */
+  const [visit, setVisit] = useState(0);
   const [showTable, setShowTable] = useState(false);
 
   const [cursor, setCursor] = useState<number | null>(null);
@@ -226,6 +231,26 @@ export default function SolarPage() {
   const current =
     scope === 'day' ? day : scope === 'month' ? month : year;
 
+  /* Page restée ouverte : « aujourd'hui » reste aujourd'hui
+     après minuit, et la courbe se met à jour au retour. */
+  useEffect(() => {
+    let seen = nowParts();
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5 * 60 * 1000) return;
+      last = Date.now();
+      const before = seen;
+      seen = nowParts();
+      const after = seen;
+      setDay((value) => (value === before.day ? after.day : value));
+      setMonth((value) => (value === before.month ? after.month : value));
+      setYear((value) => (value === before.year ? after.year : value));
+      setVisit((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
   /* ---------------------------------------------------------
      CHARGEMENT
      --------------------------------------------------------- */
@@ -234,6 +259,7 @@ export default function SolarPage() {
     let cancelled = false;
 
     setLoading(true);
+    setFailed(false);
     setCursor(null);
     setPicked(null);
 
@@ -241,7 +267,10 @@ export default function SolarPage() {
       fetch(
         `/api/solar/history?scope=${scope}&date=${current}`
       )
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error('indisponible');
+          return res.json();
+        })
         .then((data) => {
           if (cancelled) return;
 
@@ -276,6 +305,7 @@ export default function SolarPage() {
           setPoints([]);
           setRows([]);
           setTotals(null);
+          setFailed(true);
           setLoading(false);
         });
     };
@@ -286,7 +316,7 @@ export default function SolarPage() {
     return () => {
       cancelled = true;
     };
-  }, [scope, current]);
+  }, [scope, current, visit]);
 
   /* Cumuls d'un mois ou d'une année : la somme des lignes. */
 
@@ -645,6 +675,8 @@ export default function SolarPage() {
 
       </header>
 
+      {scope === 'day' && atPresent && <SolarNow />}
+
       <section className="solar-chart-card">
 
         <svg
@@ -910,7 +942,14 @@ export default function SolarPage() {
           <p className="solar-empty">Chargement…</p>
         )}
 
+        {failed && (
+          <p className="solar-empty">
+            Relevés indisponibles pour le moment.
+          </p>
+        )}
+
         {!loading &&
+          !failed &&
           scope === 'day' &&
           points.length === 0 && (
             <p className="solar-empty">
@@ -919,6 +958,7 @@ export default function SolarPage() {
           )}
 
         {!loading &&
+          !failed &&
           scope !== 'day' &&
           rows.length === 0 && (
             <p className="solar-empty">
@@ -995,6 +1035,26 @@ export default function SolarPage() {
           </div>
 
         </div>
+
+        {[
+          { label: 'Autoconsommation', hint: 'du soleil gardé par la maison', whole: aggregate?.productionWh },
+          { label: 'Autonomie', hint: 'des besoins couverts par le soleil', whole: aggregate?.consumptionWh },
+        ].map(({ label, hint, whole }) => {
+          const part = aggregate?.selfConsumedWh;
+          if (part === null || part === undefined || !whole) return null;
+          const percent = Math.min(100, Math.max(0, Math.round((part / whole) * 100)));
+          return (
+            <div className="solar-gauge" key={label}>
+              <span>
+                {label} <small>{hint}</small>
+              </span>
+              <strong>{percent} %</strong>
+              <i>
+                <b style={{ width: `${percent}%` }} />
+              </i>
+            </div>
+          );
+        })}
 
         {aggregate?.estimated && (
           <p className="solar-estimated">

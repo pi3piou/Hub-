@@ -69,7 +69,7 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var t=localStorage.getItem('anime_theme');if(t==='auto'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}})();",
+              "(function(){try{var t=localStorage.getItem('anime_theme');if(t==='auto'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');}window.matchMedia('(prefers-color-scheme: light)').addEventListener('change',function(e){if(localStorage.getItem('anime_theme')==='auto'){document.documentElement.setAttribute('data-theme',e.matches?'light':'dark');}});}catch(e){}})();",
           }}
         />
       </head>

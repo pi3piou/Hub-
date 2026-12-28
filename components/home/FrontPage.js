@@ -14,7 +14,7 @@ import { loadHiddenSources, loadRead, loadSources } from '@/lib/techfeed/prefs';
  * s'affiche tout de suite, les flux la complètent ensuite.
  */
 
-export default function FrontPage() {
+export default function FrontPage({ visit = 0 }) {
   const router = useRouter();
   const [articles, setArticles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -49,7 +49,7 @@ export default function FrontPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [visit]);
 
   const front = useMemo(() => articles.slice(0, 3), [articles]);
 

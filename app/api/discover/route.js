@@ -1,5 +1,6 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const COMMON_PATHS = [
@@ -49,6 +50,7 @@ async function tryFetch(url) {
         },
         redirect: 'follow',
         cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) continue;
       return await res.text();
@@ -99,13 +101,16 @@ export async function GET(request) {
     }
   }
 
-  for (const path of COMMON_PATHS) {
-    const candidate = origin + path;
-    const check = await tryFetch(candidate);
-    if (check && looksLikeFeed(check)) {
+  /* Cinq adresses à la fois : une par une, un site lent dépassait
+     le temps accordé au serveur. */
+  for (let i = 0; i < COMMON_PATHS.length; i += 5) {
+    const candidates = COMMON_PATHS.slice(i, i + 5).map((path) => origin + path);
+    const answers = await Promise.all(candidates.map(tryFetch));
+    const found = answers.findIndex((text) => text && looksLikeFeed(text));
+    if (found >= 0) {
       return Response.json({
-        feedUrl: candidate,
-        name: (body && extractTitle(body)) || new URL(candidate).hostname,
+        feedUrl: candidates[found],
+        name: (body && extractTitle(body)) || new URL(candidates[found]).hostname,
       });
     }
   }

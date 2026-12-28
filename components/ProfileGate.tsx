@@ -1,92 +1,64 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
-import {
-  getProfileCode,
-  pullProfile,
-  pushProfile,
-} from '@/lib/profile';
+import { getProfileCode, syncProfile } from '@/lib/profile';
 
 /*
  * =========================================================
  * SYNCHRONISATION AUTOMATIQUE
  *
- * Au montage : si un profil est lié, on récupère l'état
- * du serveur avant d'afficher quoi que ce soit — ainsi
- * chaque page lit déjà les bonnes données au premier rendu.
+ * À l'ouverture : l'état du serveur est récupéré avant
+ * d'afficher quoi que ce soit, pour que chaque page lise déjà
+ * les bonnes données.
  *
- * En arrière-plan / fermeture : on pousse l'état local.
- * Pas de synchronisation à chaque frappe, uniquement à ces
- * points de bascule naturels.
+ * Ensuite, à chaque retour dans l'app et à chaque mise en
+ * arrière-plan. Le Hub reste ouvert des jours sur un iPad : sans
+ * la synchro au retour, il montrerait de vieilles données.
  * =========================================================
  */
 
 const PULL_TIMEOUT = 3000;
 
-export default function ProfileGate({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export default function ProfileGate({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    const code = getProfileCode();
-
-    if (!code) {
-      setReady(true);
-      return;
-    }
-
     let settled = false;
-
     const finish = () => {
-      if (settled) return;
       settled = true;
       setReady(true);
     };
 
-    /* Ne bloque jamais l'app plus de 3 secondes */
-    const timeout = setTimeout(finish, PULL_TIMEOUT);
+    const sync = async () => {
+      const code = getProfileCode();
+      if (!code || !(await syncProfile(code)) || !settled) return;
 
-    pullProfile(code).finally(() => {
-      clearTimeout(timeout);
+      /* Des données sont arrivées d'un autre appareil : la page se
+         recharge pour les lire. Jamais pendant un épisode, une
+         saisie ou la lecture d'un article. */
+      const busy =
+        window.location.pathname === '/tech' ||
+        document.querySelector('.season-player') ||
+        document.activeElement?.matches('input, textarea');
+      if (!busy) setVersion((n) => n + 1);
+    };
+
+    /* Ne bloque jamais l'app plus de 3 secondes */
+    const timeout = window.setTimeout(finish, PULL_TIMEOUT);
+    sync().finally(() => {
+      window.clearTimeout(timeout);
       finish();
     });
-  }, []);
 
-  useEffect(() => {
-    const handlePush = () => {
-      const code = getProfileCode();
-
-      if (code) pushProfile(code);
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        handlePush();
-      }
-    };
-
-    document.addEventListener(
-      'visibilitychange',
-      handleVisibility
-    );
-
-    window.addEventListener('pagehide', handlePush);
-
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pagehide', sync);
     return () => {
-      document.removeEventListener(
-        'visibilitychange',
-        handleVisibility
-      );
-
-      window.removeEventListener(
-        'pagehide',
-        handlePush
-      );
+      window.clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('pagehide', sync);
     };
   }, []);
 
@@ -98,5 +70,5 @@ export default function ProfileGate({
     );
   }
 
-  return <>{children}</>;
+  return <Fragment key={version}>{children}</Fragment>;
 }

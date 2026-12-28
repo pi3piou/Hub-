@@ -128,6 +128,38 @@ export function episodeHref(slug: string, season: number, episode: number) {
  * ou si un nouvel épisode vient de sortir.
  * =========================================================
  */
+/*
+ * La même règle que l'app (`ResumeResolver.swift`) : un épisode
+ * quitté en route se reprend, un épisode vu laisse sa place au
+ * suivant de la saison. `null` : la saison est finie.
+ */
+export function nextInSeason(
+  slug: string,
+  season: number,
+  lang: 'vostfr' | 'vf',
+  from: number
+): number | null {
+  const watched = new Set(readWatched(slug, season, lang));
+  if (!watched.has(from)) return from;
+
+  const total = getSeasonProgress(slug, season, lang)?.total ?? 0;
+  let next = from + 1;
+  while (watched.has(next)) next += 1;
+  if (total === 0 || next < total) return next;
+
+  /* La fin est vue : reste-t-il un trou plus tôt ? */
+  let gap = 0;
+  while (watched.has(gap)) gap += 1;
+  return gap < total ? gap : null;
+}
+
+export function atNextEpisode(item: ContinueItem): ContinueItem {
+  return {
+    ...item,
+    episode: nextInSeason(item.slug, item.season, item.lang, item.episode) ?? item.episode,
+  };
+}
+
 export async function resolveResume(
   item: ContinueItem,
   planning: PlanningItem[]
@@ -142,7 +174,7 @@ export async function resolveResume(
     return {
       ...item,
       targetSeason: item.season,
-      targetEpisode: item.episode,
+      targetEpisode: atNextEpisode(item).episode,
       isNextSeason: false,
       watchedCount: progress?.watched ?? 0,
       totalCount: progress?.total ?? 0,
@@ -231,7 +263,7 @@ export async function resolveResume(
       ...item,
       targetSeason: nextSeason,
       targetEpisode:
-        nextProgress?.lastEpisode ?? 0,
+        nextInSeason(item.slug, nextSeason, item.lang, 0) ?? 0,
       isNextSeason: !nextProgress,
       watchedCount: nextProgress?.watched ?? 0,
       totalCount: nextProgress?.total ?? 0,

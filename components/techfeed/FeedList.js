@@ -16,6 +16,8 @@ import {
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const PREFETCH_CONCURRENCY = 2;
+/* Les plus anciens se chargent à l'ouverture. */
+const PREFETCH_MAX = 120;
 /*
  * Seuil abaisse a 52px, et surtout : le doigt tire desormais
  * la liste au 1 pour 1 jusqu'a ce seuil. Avant, chaque pixel
@@ -73,6 +75,8 @@ export default function FeedList() {
   /* lien → requête en cours, pour ne jamais la lancer deux fois. */
   const inFlight = useRef(new Map());
   const queue = useRef([]);
+  /* Déjà mis dans la file pendant cette visite : jamais deux fois. */
+  const queued = useRef(new Set());
   const running = useRef(0);
   const ready = useRef(false);
   const lastRefresh = useRef(0);
@@ -549,6 +553,8 @@ export default function FeedList() {
   function drainQueue() {
     while (running.current < PREFETCH_CONCURRENCY && queue.current.length > 0) {
       const article = queue.current.shift();
+      /* Ouvert entre-temps : il est déjà en mémoire. */
+      if (storedCache.current[article.link] !== undefined) continue;
       running.current += 1;
       fetchArticleContent(article).then(() => {
         running.current -= 1;
@@ -559,10 +565,11 @@ export default function FeedList() {
 
   useEffect(() => {
     if (!ready.current) return;
-    const toPrefetch = [...articles, ...pendingRef.current].filter(
-      (a) => storedCache.current[a.link] === undefined && !inFlight.current.has(a.link)
+    const toPrefetch = [...pendingRef.current, ...articles].slice(0, PREFETCH_MAX).filter(
+      (a) => storedCache.current[a.link] === undefined && !queued.current.has(a.link)
     );
     if (toPrefetch.length === 0) return;
+    for (const a of toPrefetch) queued.current.add(a.link);
     queue.current.push(...toPrefetch);
     drainQueue();
     /* `contentCache` a disparu des dependances : l'effet se
@@ -606,6 +613,10 @@ export default function FeedList() {
     };
   }, [selected]);
 
+  /* Un site peut ne rien donner de plus ancien : le dire. */
+  const [noOlder, setNoOlder] = useState(false);
+  useEffect(() => setNoOlder(false), [sources, hidden]);
+
   async function loadMore() {
     setLoadingMore(true);
     const results = await Promise.all(
@@ -616,10 +627,13 @@ export default function FeedList() {
       })
     );
 
+    const known = new Set(articles.map((a) => a.link));
+    setNoOlder(!results.some((r) => r.list.some((a) => !known.has(a.link))));
     setArticles((prev) => mergeArticles(prev, results.flatMap((r) => r.list)));
+    /* Page vide ou en panne : on la redemandera. */
     setPageBySource((prev) => {
       const next = { ...prev };
-      for (const r of results) next[r.id] = r.nextPage;
+      for (const r of results) if (r.list.length > 0) next[r.id] = r.nextPage;
       return next;
     });
     setLoadingMore(false);
@@ -796,7 +810,11 @@ export default function FeedList() {
 
       {!isSearching && visibleArticles.length > 0 && (
         <button className="load-more-btn" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Chargement…' : 'Charger des articles plus anciens'}
+          {loadingMore
+            ? 'Chargement…'
+            : noOlder
+              ? 'Rien de plus ancien. Réessayer'
+              : 'Charger des articles plus anciens'}
         </button>
       )}
     </div>

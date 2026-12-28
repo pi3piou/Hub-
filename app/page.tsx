@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import FrontPage from '@/components/home/FrontPage';
 import ResumeStrip from '@/components/home/ResumeStrip';
 import WeatherSheet, { Weather } from '@/components/home/WeatherSheet';
+import { HOME } from '@/lib/home';
 import { getProfileCode } from '@/lib/profile';
 import {
   PushState,
@@ -58,6 +59,8 @@ function formatToday() {
 
 export default function HubHome() {
   const [today, setToday] = useState('');
+  /* Augmente au retour dans l'app : tout se relit. */
+  const [visit, setVisit] = useState(0);
   const [greeting, setGreeting] = useState('Bonjour');
 
   const [weather, setWeather] = useState<Weather | null>(
@@ -159,6 +162,19 @@ export default function HubHome() {
 
     const hour = new Date().getHours();
     setGreeting(hour >= 5 && hour < 12 ? 'Bonjour' : hour >= 12 && hour < 18 ? 'Bon après-midi' : 'Bonsoir');
+  }, [visit]);
+
+  /* Le Hub reste ouvert des jours sur un téléphone : sans ça,
+     il gardait le bonjour, la météo et la une de la veille. */
+  useEffect(() => {
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5 * 60 * 1000) return;
+      last = Date.now();
+      setVisit((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   /*
@@ -220,7 +236,6 @@ export default function HubHome() {
      * plus un message d'erreur à la place de la météo : on
      * prend celle de la maison, comme l'app iOS.
      */
-    const HOME = { lat: 43.5387, lon: 6.4665 };
 
     if (!navigator.geolocation) {
       fetchFor(HOME.lat, HOME.lon);
@@ -254,7 +269,7 @@ export default function HubHome() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [visit]);
 
   /*
    * =======================================================
@@ -935,9 +950,9 @@ export default function HubHome() {
         <WeatherSheet weather={weather} onClose={() => setWeatherOpen(false)} />
       )}
 
-      <FrontPage />
+      <FrontPage visit={visit} />
 
-      <ResumeStrip />
+      <ResumeStrip visit={visit} />
 
       {/* ---------------------------------------------
           TÂCHES

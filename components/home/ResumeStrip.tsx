@@ -3,16 +3,16 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import { ContinueItem, episodeHref, positionLabel, readHistory } from '@/lib/animeResume';
+import { ContinueItem, atNextEpisode, episodeHref, positionLabel, readHistory } from '@/lib/animeResume';
 
 /* REPRENDRE — les dernières séries ouvertes. */
 
-export default function ResumeStrip() {
+export default function ResumeStrip({ visit = 0 }: { visit?: number }) {
   const [items, setItems] = useState<ContinueItem[]>([]);
 
   useEffect(() => {
-    setItems(readHistory().slice(0, 8));
-  }, []);
+    setItems(readHistory().slice(0, 8).map(atNextEpisode));
+  }, [visit]);
 
   if (items.length === 0) return null;
 

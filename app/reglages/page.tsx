@@ -66,13 +66,6 @@ export default function SettingsPage() {
     }
   };
 
-  const openSources = () => {
-    router.push('/tech');
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('techfeed:open-drawer'));
-    }, 260);
-  };
-
   return (
     <main className="page ios-page">
       <header className="ios-nav">
@@ -108,7 +101,7 @@ export default function SettingsPage() {
       <section className="ios-group">
         <h2 className="ios-group-title">Actus</h2>
         <div className="ios-card">
-          <button type="button" className="ios-row is-button" onClick={openSources}>
+          <button type="button" className="ios-row is-button" onClick={() => router.push('/tech?sources=1')}>
             <span>Gérer les sources</span>
             <span className="ios-chevron">›</span>
           </button>

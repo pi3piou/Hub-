@@ -28,6 +28,7 @@ import {
 
 import Dropdown, { DropdownDivider, DropdownItem } from '@/components/Dropdown';
 
+import { nextInSeason } from '@/lib/animeResume';
 import {
   clearSeason,
   getWatchKey,
@@ -632,6 +633,13 @@ function AnimeInfoPageContent({
         requestedEpisode >= 0
       ) {
         setSelectedEpisode(requestedEpisode);
+        saveContinue(
+          requestedEpisode,
+          requestedSeason,
+          continueItem?.season === requestedSeason
+            ? continueItem.lang || 'vostfr'
+            : 'vostfr'
+        );
       }
 
       return;
@@ -833,17 +841,21 @@ function AnimeInfoPageContent({
    * =======================================================
    */
 
-  const saveContinue = (episodeIndex: number) => {
-    if (activeSeason === null) return;
+  const saveContinue = (
+    episodeIndex: number,
+    season = activeSeason,
+    inLang = lang
+  ) => {
+    if (season === null) return;
 
     try {
       const item: ContinueItem = {
         slug,
         name: info?.name || getAnimeName(slug),
         image: info?.image,
-        season: activeSeason,
+        season,
         episode: episodeIndex,
-        lang,
+        lang: inLang,
         updatedAt: Date.now(),
 
         /*
@@ -853,7 +865,9 @@ function AnimeInfoPageContent({
          * 900 ». Le stocker ici évite d'avoir à recharger la
          * fiche entière juste pour nommer une ligne.
          */
-        partLabel: activeEntry?.label,
+        partLabel: seasonEntries.find(
+          (entry) => entry.number === season
+        )?.label,
       };
 
       localStorage.setItem(
@@ -914,17 +928,13 @@ function AnimeInfoPageContent({
   };
 
   const jumpToContinue = () => {
-    const targetSeason =
-      continueItem?.season || firstSeason;
+    setLang(startAt.lang);
+    setActiveSeason(startAt.season);
+    setSelectedEpisode(startAt.episode);
 
-    const targetLang: 'vostfr' | 'vf' =
-      continueItem?.lang || 'vostfr';
-
-    const targetEpisode = continueItem?.episode || 0;
-
-    setLang(targetLang);
-    setActiveSeason(targetSeason);
-    setSelectedEpisode(targetEpisode);
+    /* Sans ça, une série lancée par « Commencer » n'arrivait
+       jamais dans « À suivre ». */
+    saveContinue(startAt.episode, startAt.season, startAt.lang);
 
     window.requestAnimationFrame(() => {
       playerSectionRef.current?.scrollIntoView({
@@ -1175,21 +1185,46 @@ function AnimeInfoPageContent({
    * site plutôt que ce numéro interne.
    */
 
+  /* Ce que lance le gros bouton : l'épisode quitté en route,
+     sinon le suivant, sinon la saison d'après. */
+  const startAt = useMemo((): {
+    season: number;
+    episode: number;
+    lang: 'vostfr' | 'vf';
+  } => {
+    if (!continueItem) {
+      return { season: firstSeason, episode: 0, lang: 'vostfr' };
+    }
+    const { season, episode } = continueItem;
+    const inLang = continueItem.lang || 'vostfr';
+    const here = nextInSeason(slug, season, inLang, episode);
+    if (here !== null) {
+      return { season, episode: here, lang: inLang };
+    }
+    const following = (info?.seasons || [])
+      .filter((number) => number > season)
+      .sort((a, b) => a - b)[0];
+    const there = following
+      ? nextInSeason(slug, following, inLang, 0)
+      : null;
+    return there !== null
+      ? { season: following, episode: there, lang: inLang }
+      : { season, episode, lang: inLang };
+    /* `progress` : relu à chaque épisode coché. */
+  }, [continueItem, firstSeason, info, progress, slug]);
+
   const continueLabel = useMemo(() => {
-    if (!continueItem) return '';
-
     const entry = seasonEntries.find(
-      (item) => item.number === continueItem.season
+      (item) => item.number === startAt.season
     );
-
-    const episode = `É${continueItem.episode + 1}`;
+    const episode = `É${startAt.episode + 1}`;
 
     if (entry?.kind && entry.kind !== 'season') {
       return `${entry.label} · ${episode}`;
     }
 
-    return `S${continueItem.season} ${episode}`;
-  }, [continueItem, seasonEntries]);
+    return `S${startAt.season} ${episode}`;
+  }, [startAt, seasonEntries]);
 
   const synopsis = info?.synopsis || '';
 
@@ -1406,8 +1441,8 @@ function AnimeInfoPageContent({
         onMouseEnter={() =>
           prefetchEpisodes(
             slug,
-            continueItem?.season || firstSeason,
-            continueItem?.lang || 'vostfr'
+            startAt.season,
+            startAt.lang
           )
         }
       >

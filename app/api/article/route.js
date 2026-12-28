@@ -2,6 +2,11 @@ export const dynamic = 'force-dynamic';
 
 export const runtime = 'nodejs';
 
+/* `fromCharCode` coupait les émojis en deux. */
+function codePoint(code) {
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+}
+
 function decodeEntities(str) {
   const entities = {
     '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"',
@@ -10,8 +15,8 @@ function decodeEntities(str) {
     '&nbsp;': ' ', '&hellip;': '…',
   };
   return str
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => codePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => codePoint(parseInt(code, 16)))
     .replace(/&\w+;/g, (m) => entities[m] || m);
 }
 
@@ -337,6 +342,7 @@ export async function GET(request) {
   try {
     const res = await fetch(url, {
       cache: 'no-store',
+      signal: AbortSignal.timeout(9000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',

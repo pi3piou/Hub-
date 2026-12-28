@@ -5,8 +5,8 @@ import { loadSources, saveSources, applySourceColors, makeSource } from '@/lib/t
 
 /*
  * GÉRER LES SOURCES — ajouter ou supprimer un site. S'ouvre
- * depuis le menu des sources d'Actus et depuis Réglages, par
- * l'événement `techfeed:open-drawer`. Choisir quelles sources
+ * depuis le menu des sources d'Actus (événement
+ * `techfeed:open-drawer`) et depuis Réglages (/tech?sources=1). Choisir quelles sources
  * AFFICHER se fait dans le menu déroulant, pas ici.
  */
 
@@ -28,6 +28,12 @@ export default function Drawer({ onSourcesChange }) {
     setSources(loadSources());
 
     const onExternalOpen = () => setOpen(true);
+
+    /* Venu de Réglages : /tech?sources=1. */
+    if (new URLSearchParams(window.location.search).has('sources')) {
+      setOpen(true);
+      window.history.replaceState(null, '', '/tech');
+    }
 
     window.addEventListener('techfeed:open-drawer', onExternalOpen);
     return () => window.removeEventListener('techfeed:open-drawer', onExternalOpen);

@@ -233,9 +233,29 @@ export async function GET(request: Request) {
     '&timezone=auto';
 
   try {
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       next: { revalidate: CACHE_SECONDS },
+      signal: AbortSignal.timeout(8000),
     });
+
+    /*
+     * Le cache de Next rend d'abord l'ANCIENNE réponse, quel que
+     * soit son âge, puis se met à jour pour la fois d'après : le
+     * premier à ouvrir le Hub le matin voyait la météo de la
+     * nuit. Trop vieille, on la redemande.
+     */
+    if (res.ok) {
+      const { current, utc_offset_seconds } = await res.clone().json();
+      const measured =
+        Date.parse(current?.time + 'Z') - (utc_offset_seconds || 0) * 1000;
+      if (Date.now() - measured > 2 * CACHE_SECONDS * 1000 + 60000) {
+        const fresh = await fetch(url, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
+        if (fresh?.ok) res = fresh;
+      }
+    }
 
     if (!res.ok) {
       return Response.json(
